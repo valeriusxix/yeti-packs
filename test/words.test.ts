@@ -15,6 +15,22 @@ describe('cleanText', () => {
     expect(cleanText('Happy birthday, Adébáyọ̀! 🎂 Mr. T. says hi.', 100)).toBe('Happy birthday, Adébáyọ̀! 🎂 Mr. T. says hi.'.normalize('NFC'));
   });
 
+  it.each(['\u034f', '\u061c', '\u115f', '\u180e', '\u3164', '\ufe0f', '\uffa0', '\ufffa', '\u{1d173}', '\u{e0041}'])('sees through a hidden character: %j', (hidden) => {
+    expect(cleanText(`go to evil${hidden}.com now`, 100)).toBe('go to now');
+    expect(makesPromise(cleanText(`guaran${hidden}teed`, 100))).toBe(true);
+  });
+
+  it('drops a link spelled in wide letters, and leaves other text as it was typed', () => {
+    expect(cleanText('go to ｅｖｉｌ．ｃｏｍ now', 100)).toBe('go to now');
+    expect(cleanText('Half (½) of a ❤️ for ｙｏｕ…', 100)).toBe('Half (½) of a ❤️ for ｙｏｕ…');
+  });
+
+  it.each(['a-', 'a.'])('stays quick on a huge run of "%s"', (bit) => {
+    const from = performance.now();
+    cleanText(bit.repeat(25_000), 100);
+    expect(performance.now() - from).toBeLessThan(500);
+  });
+
   it('cuts long text without splitting an emoji', () => {
     const cut = cleanText('🎂'.repeat(50), 10);
     expect([...cut]).toHaveLength(10);
@@ -23,11 +39,14 @@ describe('cleanText', () => {
 });
 
 describe('promises', () => {
-  it.each(['Guaranteed to grow', 'this is risk-free', 'it will moon', "you can't lose", 'earn 12% APY', 'could 10x', 'easy money'])('catches "%s"', (text) => {
+  it.each(['Guaranteed to grow', 'this is risk-free', 'it will moon', "you can't lose", 'earn 12% APY', 'could 10x', 'easy money', '𝐠𝐮𝐚𝐫𝐚𝐧𝐭𝐞𝐞𝐝', 'ｆｒｅｅ ｍｏｎｅｙ', 'risk\u2011free'])('catches "%s"', (text) => {
     expect(makesPromise(text)).toBe(true);
   });
   it.each(['It earns a little SUI while you hold it.', 'A joke coin for a friend who loves yetis.', 'The price can fall.'])('allows "%s"', (text) => {
     expect(makesPromise(text)).toBe(false);
+  });
+  it("doesn't let a promise in as the friend's name", () => {
+    expect(cleanWords({ to: 'Guaranteed 10x' }).to).toBe('');
   });
   it('replaces a promise with our own wording', () => {
     const words = cleanWords({ title: 'Free money', to: 'Tobi', note: 'It will moon', why: { stake: 'Guaranteed yield', lofi: 'For the laughs' } });

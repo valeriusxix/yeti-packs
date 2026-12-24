@@ -25,17 +25,25 @@ fun init(otw: POSITION_CARD, ctx: &mut TxContext) {
 }
 
 /// Sets how one kind of card looks in wallets. Only the publisher can, and only once per kind.
+///
+/// Anyone can `wrap` a card with any words on it, so nothing here may come from
+/// the card itself: wallets show these fields under the publisher's name.
 #[allow(lint(self_transfer))]
 public fun show<T: key + store>(
     registry: &mut DisplayRegistry,
     publisher: &mut Publisher,
+    kind: String,
+    name: String,
     description: String,
     ctx: &mut TxContext,
 ) {
     let (mut picture, cap) = display_registry::new_with_publisher<Card<T>>(registry, publisher, ctx);
-    picture.set(&cap, b"name".to_string(), b"{name}".to_string());
+    let mut image = b"https://yeti-packs.vercel.app/cards/".to_string();
+    image.append(kind);
+    image.append(b".svg".to_string());
+    picture.set(&cap, b"name".to_string(), name);
     picture.set(&cap, b"description".to_string(), description);
-    picture.set(&cap, b"image_url".to_string(), b"https://yeti-packs.vercel.app/cards/{kind}.svg".to_string());
+    picture.set(&cap, b"image_url".to_string(), image);
     picture.set(&cap, b"project_url".to_string(), b"https://yeti-packs.vercel.app".to_string());
     picture.share();
     transfer::public_transfer(cap, ctx.sender());

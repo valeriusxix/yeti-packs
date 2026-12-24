@@ -48,9 +48,10 @@ export class PackDesk {
 
   async #fill(link: string, lines: Line[]): Promise<{ digest: string; receipt: string }> {
     const staked = stakedIn(lines);
-    await this.treasury.needs(staked);
-    const validator = staked > 0n ? await this.treasury.validator() : this.treasury.address;
-    const digest = await this.treasury.run(buildSend({ from: this.treasury.address, link, validator, lines, pkg: this.pkg }));
+    const digest = await this.treasury.spend(staked, async () => {
+      const validator = staked > 0n ? await this.treasury.validator() : this.treasury.address;
+      return this.treasury.run(buildSend({ from: this.treasury.address, link, validator, lines, pkg: this.pkg }));
+    });
     return { digest, receipt: this.treasury.receipt(link) };
   }
 

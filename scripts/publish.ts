@@ -61,7 +61,7 @@ for (const [id, text] of Object.entries(LOOKS) as [CardId, string][]) {
   looks.moveCall({
     target: `${packageId}::position_card::show`,
     typeArguments: [positionType(pkg, id)],
-    arguments: [looks.object('0xd'), looks.object(publisher), looks.pure.string(text)],
+    arguments: [looks.object('0xd'), looks.object(publisher), looks.pure.string(id), looks.pure.string(CATALOG[id].name), looks.pure.string(text)],
   });
 }
 await run(client, key, looks, 'Set how the cards look in wallets');

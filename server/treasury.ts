@@ -22,6 +22,7 @@ const MAX_FEE = 100_000_000;
 export class Treasury {
   readonly address: string;
   #key: Ed25519Keypair;
+  #promised = 0n;
   #validator: { address: string; until: number } | null = null;
 
   constructor(
@@ -40,9 +41,21 @@ export class Treasury {
     return BigInt(balance.addressBalance);
   }
 
-  async needs(amount: bigint): Promise<void> {
-    if ((await this.balance()) < amount + this.reserve) {
-      throw new Refusal(503, 'The play wallet is running low on test SUI, so new packs are paused. Packs already sent still open.');
+  /**
+   * Does a job that spends `amount`, but only if the reserve is still whole
+   * afterwards. Packs being filled at the same moment count as spent already,
+   * so a crowd can't slip past the check together.
+   */
+  async spend<T>(amount: bigint, job: () => Promise<T>): Promise<T> {
+    this.#promised += amount;
+    const promised = this.#promised; // ours and everyone's before us
+    try {
+      if ((await this.balance()) < promised + this.reserve) {
+        throw new Refusal(503, 'The play wallet is running low on test SUI, so new packs are paused. Packs already sent still open.');
+      }
+      return await job();
+    } finally {
+      this.#promised -= amount;
     }
   }
 
