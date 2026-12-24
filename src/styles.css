@@ -100,7 +100,7 @@ textarea::placeholder { color: #6c848e; }
 @keyframes land { from { opacity: 0; transform: translateY(40px) rotate(-3deg) scale(0.94); } }
 
 /* The frozen pack */
-.frozen { position: relative; display: block; margin-top: 84px; width: min(300px, 78vw); aspect-ratio: 3 / 4; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.frozen { position: relative; display: block; margin-top: 122px; width: min(300px, 78vw); aspect-ratio: 3 / 4; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 div.frozen, .frozen:disabled { cursor: default; }
 .pack {
   position: absolute; inset: 9% 14%;
@@ -124,14 +124,10 @@ div.frozen, .frozen:disabled { cursor: default; }
 .hits-1, .hits-2 { animation: knock 0.28s; }
 .hits-2 { animation-name: knock-again; }
 .broken .shard { animation: fall 1s cubic-bezier(0.3, 0, 0.8, 0.5) forwards; animation-delay: var(--wait); }
-.yeti, .yeti-paws, .yeti-eyes, .yeti-brows { transform-box: fill-box; transform-origin: center; transition: transform 0.2s; }
-.yeti-eyes { animation: blink 5s 1.5s infinite; }
-.hits-1 .yeti, .hits-2 .yeti { transform: translateY(6px); }
-.hits-1 .yeti-brows, .hits-2 .yeti-brows { transform: translateY(4px); }
-.hits-2 .yeti-eyes { animation: none; transform: scaleY(0.35); }
-.broken .yeti { transform: translateY(150px); opacity: 0; transition: transform 0.45s 0.1s ease-in, opacity 0.2s 0.35s; }
-.broken .yeti-paws { transform: translateY(-34px); opacity: 0; transition: transform 0.25s, opacity 0.25s 0.15s; }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+.lofi { transition: transform 0.2s; }
+.hits-1 .lofi { transform: translateY(6px); }
+.hits-2 .lofi { transform: translateY(12px); }
+.broken .lofi { transform: translateY(130px); opacity: 0; transition: transform 0.45s 0.1s ease-in, opacity 0.2s 0.35s; }
 @keyframes knock { 30% { transform: translate(-5px, 3px) rotate(-1.2deg); } 65% { transform: translate(4px, -2px) rotate(0.8deg); } }
 @keyframes knock-again { 25% { transform: translate(7px, 3px) rotate(1.8deg); } 60% { transform: translate(-6px, -2px) rotate(-1.4deg); } }
 @keyframes fall { to { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); fill-opacity: 0; stroke-opacity: 0; } }

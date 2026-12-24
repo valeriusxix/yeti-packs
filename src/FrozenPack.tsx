@@ -1,6 +1,5 @@
 import { useId, useMemo, type CSSProperties } from 'react';
 import { BLOCK, SIDE, shatter } from './art/ice.js';
-import { YetiHead, YetiPaws } from './art/Yeti.js';
 
 export const HITS = 3;
 const [W, H] = [300, 400];
@@ -14,7 +13,7 @@ interface Props {
   busy?: boolean;
 }
 
-/** A booster pack frozen in a block of ice, with a yeti holding on. Three hits break it. */
+/** A booster pack frozen in a block of ice, with Lofi leaning back behind it. Three hits break it. */
 export function FrozenPack({ title, to, hits, onHit, busy }: Props) {
   const shards = useMemo(() => shatter(W, H, 4, 5), []);
   const broken = hits >= HITS;
@@ -22,7 +21,7 @@ export function FrozenPack({ title, to, hits, onHit, busy }: Props) {
   const body = (
     <>
       <svg className="ice ice-back" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-        <YetiHead />
+        <image className="lofi" href="/lofi.webp" x="42" y="-124" width="210" height="171" />
         <path className="block" d={BLOCK} />
         <path className="block-side" d={SIDE} />
       </svg>
@@ -64,7 +63,6 @@ export function FrozenPack({ title, to, hits, onHit, busy }: Props) {
             <path className="block-edge" d={BLOCK} />
           </>
         )}
-        <YetiPaws />
       </svg>
     </>
   );
