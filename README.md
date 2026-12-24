@@ -59,6 +59,6 @@ Both values below are public, and the site works without them (friends then need
 
 ## Known limits
 
-- The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the AI key's spending cap.
+- The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the AI key's spending cap. The reserve also counts packs being filled at the same moment, but only on the same instance.
 - Anyone who has the link can open the pack, so send it to one person.
 - A sender can only take a pack back from the browser that made it.

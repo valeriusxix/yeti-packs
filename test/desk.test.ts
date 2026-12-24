@@ -1,5 +1,5 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PackDesk } from '../server/packs.js';
 import { readSettings } from '../server/treasury.js';
 import { Refusal } from '../server/http.js';
@@ -57,4 +57,38 @@ describe('receipts', () => {
 it('says the app is off when its settings are missing', () => {
   expect(() => readSettings({})).toThrow(Refusal);
   expect(() => readSettings({ TREASURY_KEY: 'x' })).toThrow("isn't switched on");
+});
+
+describe("the play wallet's reserve", () => {
+  const SUI = 1_000_000_000n;
+  /** A play wallet with 4.5 SUI, 1 of it kept back, that takes a moment to answer and to send. */
+  const wallet = () => {
+    let left = (SUI * 9n) / 2n;
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+    const client = { getBalance: async () => (await pause(), { balance: { addressBalance: String(left) } }) } as never;
+    const rich = new PackDesk(client, { treasuryKey, pkg });
+    vi.spyOn(rich.treasury, 'validator').mockResolvedValue(other);
+    const run = vi.spyOn(rich.treasury, 'run').mockImplementation(async () => {
+      await pause();
+      left -= 2n * SUI;
+      return 'digest';
+    });
+    const send = () => rich.send({ link: Ed25519Keypair.generate().toSuiAddress(), cards: [{ id: 'stake', steps: 20 }] });
+    return { send, run, left: () => left };
+  };
+
+  it('holds when many people send at the same moment', async () => {
+    const { send, left } = wallet();
+    const crowd = await Promise.allSettled([send(), send(), send()]);
+    expect(left()).toBeGreaterThanOrEqual(SUI);
+    expect(crowd.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected']);
+    expect((crowd[1] as PromiseRejectedResult).reason).toBeInstanceOf(Refusal);
+  });
+
+  it('frees the money again when a send fails', async () => {
+    const { send, run } = wallet();
+    run.mockRejectedValueOnce(new Error('network trouble'));
+    await expect(send()).rejects.toThrow('network trouble');
+    await expect(send()).resolves.toMatchObject({ digest: 'digest' });
+  });
 });
