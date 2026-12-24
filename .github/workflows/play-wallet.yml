@@ -1,0 +1,54 @@
+name: Play wallet
+
+# Fills the play wallet with test SUI and, when asked, publishes the cards for it.
+# It only needs the wallet's address, never its key.
+on:
+  workflow_dispatch:
+    inputs:
+      wallet:
+        description: The play wallet's address
+        required: true
+        type: string
+      publish:
+        description: Publish a new card package for it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-wallet
+
+env:
+  PLAY_WALLET: ${{ inputs.wallet }}
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the Sui tools
+        if: inputs.publish
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install sui
+          dirname "$(command -v sui)" >> "$GITHUB_PATH"
+      - name: Build the card package
+        if: inputs.publish
+        run: |
+          sui client --yes envs > /dev/null 2>&1 || true
+          sui move build --path move/yeti_packs --build-env testnet --dump-bytecode-as-base64 > build.json
+          tail -c 300 build.json
+      - name: Publish the cards for the play wallet
+        if: inputs.publish
+        run: npm run publish-cards -- build.json
+      - name: Fill the play wallet
+        if: ${{ !inputs.publish }}
+        run: npm run top-up

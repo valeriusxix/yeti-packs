@@ -4,6 +4,8 @@ import { decodeSuiPrivateKey } from '@mysten/sui/cryptography';
 import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import type { Transaction } from '@mysten/sui/transactions';
+import { validateMnemonic } from '@scure/bip39';
+import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { SUI, type CardPackage } from '../chain/config.js';
 import { Refusal, Unworkable } from './http.js';
 
@@ -19,6 +21,21 @@ export const RESERVE = 1_000_000_000n;
 /** No single transaction may cost more than this in network fees. */
 const MAX_FEE = 100_000_000;
 
+/** Reads a wallet's private key or its recovery phrase. Some wallets, Slush among them, only show the phrase. */
+export function readWallet(secret: string): Ed25519Keypair {
+  const text = secret.trim();
+  try {
+    if (!/\s/.test(text)) return Ed25519Keypair.fromSecretKey(text);
+    const phrase = text.toLowerCase().split(/\s+/).join(' ');
+    // A mistyped word would otherwise quietly open somebody else's empty wallet.
+    if (!validateMnemonic(phrase, wordlist)) throw new Error('mistyped');
+    return Ed25519Keypair.deriveKeypair(phrase);
+  } catch {
+    // The original error can repeat the key, and errors end up in logs.
+    throw new Error("The play wallet's key is not a Sui private key or recovery phrase.");
+  }
+}
+
 export class Treasury {
   readonly address: string;
   #key: Ed25519Keypair;
@@ -31,7 +48,7 @@ export class Treasury {
     private readonly wantedValidator?: string,
     private readonly reserve = RESERVE,
   ) {
-    this.#key = Ed25519Keypair.fromSecretKey(secret);
+    this.#key = readWallet(secret);
     this.address = this.#key.toSuiAddress();
   }
 

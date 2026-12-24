@@ -13,6 +13,7 @@
     "test": "vitest run",
     "gift-trip": "tsx scripts/gift-trip.ts",
     "publish-cards": "tsx scripts/publish.ts",
+    "top-up": "tsx scripts/top-up.ts",
     "card-pictures": "tsx scripts/card-svgs.tsx"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "@mysten/enoki": "^2.0.6",
     "@mysten/sui": "^3.2.0",
     "@mysten/zksend": "^2.0.6",
+    "@scure/bip39": "^2.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

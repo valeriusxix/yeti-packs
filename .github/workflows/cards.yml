@@ -1,12 +1,13 @@
 name: Card practice on testnet
 
-# Publishes a practice copy of the card package from a throwaway wallet, then
+# Publishes a practice copy of the card package for a made-up play wallet, then
 # sends, opens and takes back real cards with it.
 on:
   workflow_dispatch:
   push:
     paths:
       - move/**/sources/**
+      - scripts/publish.ts
       - .github/workflows/cards.yml
 
 permissions:

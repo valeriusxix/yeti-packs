@@ -45,8 +45,18 @@ npm run dev
 | `npm test` | Checks the spending rules, links, server and pages |
 | `npm run gift-trip` | Sends, opens and takes back real gifts on the test network |
 | `npm run publish-cards -- build.json` | Publishes the card package and mints the play coins |
+| `npm run top-up` | Sends the play wallet more free test SUI |
 
-The **Card practice** workflow does the last two with a throwaway wallet, so it needs no keys.
+The **Card practice** workflow publishes a practice copy and sends real cards with it. It makes its own wallets, so it needs no keys.
+
+## Set up the play wallet
+
+1. Make a new Sui wallet with a recovery phrase and use it for nothing else.
+2. Save its private key or its recovery phrase as `TREASURY_KEY` in the site's settings. No other place needs it.
+3. Run the **Play wallet** workflow with the wallet's address and **publish** ticked. A throwaway wallet publishes the cards and hands everything over, along with some test SUI.
+4. Save the package ID it prints as `CARD_PACKAGE` in the site's settings, then deploy again.
+
+Run the same workflow without **publish** whenever the wallet runs low.
 
 ## Turn on Google sign-in
 

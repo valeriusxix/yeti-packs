@@ -5,6 +5,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import type { Signer } from '@mysten/sui/cryptography';
 import { Transaction } from '@mysten/sui/transactions';
 import { NETWORK, SUI, explorer } from '../chain/config.js';
+import { readWallet } from '../server/treasury.js';
 import { formatAmount } from '../shared/catalog.js';
 
 export const sui = (amount: bigint) => `${formatAmount(amount, 9)} SUI`;
@@ -18,7 +19,7 @@ export function say(text: string): void {
 /** Uses TREASURY_KEY when it is set, otherwise a throwaway wallet for this run. */
 export function loadWallet(): { key: Ed25519Keypair; throwaway: boolean } {
   const secret = process.env.TREASURY_KEY?.trim();
-  return secret ? { key: Ed25519Keypair.fromSecretKey(secret), throwaway: false } : { key: Ed25519Keypair.generate(), throwaway: true };
+  return secret ? { key: readWallet(secret), throwaway: false } : { key: Ed25519Keypair.generate(), throwaway: true };
 }
 
 export async function balances(client: SuiGrpcClient, owner: string, coinType = SUI): Promise<{ total: bigint; shared: bigint; coins: bigint }> {
@@ -60,8 +61,8 @@ export async function run(client: SuiGrpcClient, signer: Signer, transaction: Tr
   return result.Transaction;
 }
 
-/** Moves loose SUI coins into the wallet's shared balance, which many transactions can spend at once. */
-export async function pool(client: SuiGrpcClient, key: Ed25519Keypair, keep = 50_000_000n): Promise<void> {
+/** Moves loose SUI coins into a shared balance, the wallet's own or another's. Many transactions can spend that at once. */
+export async function pool(client: SuiGrpcClient, key: Ed25519Keypair, keep = 50_000_000n, to = key.toSuiAddress()): Promise<void> {
   const owner = key.toSuiAddress();
   const { coins } = await balances(client, owner);
   if (coins <= keep * 2n) return;
@@ -69,6 +70,6 @@ export async function pool(client: SuiGrpcClient, key: Ed25519Keypair, keep = 50
   const { objects } = await client.listCoins({ owner, coinType: SUI });
   tx.setGasPayment(objects.map(({ objectId, version, digest }) => ({ objectId, version, digest })));
   const [coin] = tx.splitCoins(tx.gas, [coins - keep]);
-  tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [SUI], arguments: [coin!, tx.pure.address(owner)] });
-  await run(client, key, tx, 'Moved test SUI into the shared balance');
+  tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [SUI], arguments: [coin!, tx.pure.address(to)] });
+  await run(client, key, tx, `Moved ${sui(coins - keep)} into the play wallet's shared balance`);
 }

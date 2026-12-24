@@ -1,7 +1,7 @@
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { describe, expect, it, vi } from 'vitest';
 import { PackDesk } from '../server/packs.js';
-import { readSettings } from '../server/treasury.js';
+import { readSettings, readWallet } from '../server/treasury.js';
 import { Refusal } from '../server/http.js';
 
 /** Any use of the network in these tests is a mistake. */
@@ -90,5 +90,27 @@ describe("the play wallet's reserve", () => {
     run.mockRejectedValueOnce(new Error('network trouble'));
     await expect(send()).rejects.toThrow('network trouble');
     await expect(send()).resolves.toMatchObject({ digest: 'digest' });
+  });
+});
+
+describe("the play wallet's key", () => {
+  // Published test words from the Sui SDK. They hold nothing.
+  const phrase = 'film crazy soon outside stand loop subway crumble thrive popular green nuclear struggle pistol arm wife phrase warfare march wheat nephew ask sunny firm';
+  const address = '0xa2d14fad60c56049ecf75246a481934691214ce413e6a8ae2fe6834c173a6133';
+
+  it('can be a recovery phrase, however it was pasted', () => {
+    expect(readWallet(phrase).toSuiAddress()).toBe(address);
+    expect(readWallet(`  ${phrase.replaceAll(' ', '\n').replace('film', 'Film')} `).toSuiAddress()).toBe(address);
+  });
+
+  it('can be a private key', () => {
+    expect(readWallet(` ${readWallet(phrase).getSecretKey()}\n`).toSuiAddress()).toBe(address);
+  });
+
+  it('never shows up in an error', () => {
+    const key = readWallet(phrase).getSecretKey();
+    for (const wrong of [`${key.slice(0, -1)}${key.endsWith('q') ? 'p' : 'q'}`, phrase.replace('film', 'firm'), 'film crazy']) {
+      expect(() => readWallet(wrong)).toThrow("The play wallet's key is not a Sui private key or recovery phrase.");
+    }
   });
 });
