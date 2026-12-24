@@ -44,6 +44,17 @@ npm run dev
 | `npm run gift-trip` | Sends, opens and takes back real gifts on the test network |
 | `npm run publish-cards -- build.json` | Publishes the card package and mints the play coins |
 
+The **Card practice** workflow does the last two with a throwaway wallet, so it needs no keys.
+
+## Turn on Google sign-in
+
+Both values below are public, and the site works without them (friends then need a wallet).
+
+1. In the Google Cloud console, open **APIs and Services**, then **Credentials**, and create an OAuth client ID for a web application.
+2. Under **Authorized JavaScript origins** add the site's address, such as `https://your-site.vercel.app`. Under **Authorized redirect URIs** add the same address followed by `/signed-in`.
+3. In the Enoki portal, add Google as a sign-in provider with that client ID, and create a **public** API key with zkLogin turned on for testnet. No private key is needed, because the play wallet pays the fees.
+4. Save the two values as `GOOGLE_CLIENT_ID` and `ENOKI_PUBLIC_KEY` in the site's settings, then deploy again.
+
 ## Known limits
 
 - The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the AI key's spending cap.
