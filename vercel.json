@@ -1,7 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "git": { "deploymentEnabled": { "main": false } },
   "rewrites": [
     { "source": "/(open|packs)", "destination": "/index.html" },
     { "source": "/signed-in", "destination": "/signed-in.html" }

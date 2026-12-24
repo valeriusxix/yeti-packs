@@ -178,3 +178,16 @@ describe('my packs', () => {
     expect(screen.getByRole('link', { name: 'Make a pack' })).toBeTruthy();
   });
 });
+
+describe('the pack on the front page', () => {
+  it('cracks open into an example without sending anything', async () => {
+    const user = userEvent.setup();
+    render(<Make />);
+    const ice = screen.getByRole('button', { name: /crack the ice/i });
+    for (let i = 0; i < 3; i++) await user.click(ice);
+    expect(screen.getByRole('heading', { name: 'Staked SUI' })).toBeTruthy();
+    expect(screen.getByText(/only an example/)).toBeTruthy();
+    expect(api.send).not.toHaveBeenCalled();
+    expect(api.sample).not.toHaveBeenCalled();
+  });
+});

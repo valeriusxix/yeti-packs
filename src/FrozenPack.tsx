@@ -1,5 +1,6 @@
-import { useMemo, type CSSProperties } from 'react';
-import { shatter } from './art/ice.js';
+import { useId, useMemo, type CSSProperties } from 'react';
+import { BLOCK, SIDE, shatter } from './art/ice.js';
+import { YetiHead, YetiPaws } from './art/Yeti.js';
 
 export const HITS = 3;
 const [W, H] = [300, 400];
@@ -13,12 +14,18 @@ interface Props {
   busy?: boolean;
 }
 
-/** A booster pack frozen in a block of ice. Three hits break it. */
+/** A booster pack frozen in a block of ice, with a yeti holding on. Three hits break it. */
 export function FrozenPack({ title, to, hits, onHit, busy }: Props) {
   const shards = useMemo(() => shatter(W, H, 4, 5), []);
   const broken = hits >= HITS;
+  const clip = useId();
   const body = (
     <>
+      <svg className="ice ice-back" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <YetiHead />
+        <path className="block" d={BLOCK} />
+        <path className="block-side" d={SIDE} />
+      </svg>
       <span className="pack" aria-hidden="true">
         <span className="pack-crimp" />
         <span className="pack-title">{title}</span>
@@ -27,26 +34,37 @@ export function FrozenPack({ title, to, hits, onHit, busy }: Props) {
         <span className="pack-crimp" />
       </span>
       <svg className="ice" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-        {shards.map((shard, i) => {
-          const cracked = hits > 0 && shard.far < hits / HITS + 0.08;
-          return (
-            <polygon
-              key={i}
-              points={shard.points}
-              className={cracked ? 'shard cracked' : 'shard'}
-              style={
-                {
-                  '--dx': `${shard.dx}px`,
-                  '--dy': `${shard.dy}px`,
-                  '--turn': `${shard.turn}deg`,
-                  '--wait': `${Math.round(shard.far * 90)}ms`,
-                  fillOpacity: cracked ? 0.42 + shard.shade * 0.36 : 0.5 + shard.shade * 0.08,
-                } as CSSProperties
-              }
-            />
-          );
-        })}
-        {broken ? null : <path className="ice-shine" d="M26 60C24 40 34 26 56 24M24 120V84M244 372c18 0 30-10 32-30" />}
+        <clipPath id={clip}>
+          <path d={BLOCK} />
+        </clipPath>
+        <g clipPath={broken ? undefined : `url(#${clip})`}>
+          {shards.map((shard, i) => {
+            const cracked = hits > 0 && shard.far < hits / HITS + 0.08;
+            return (
+              <polygon
+                key={i}
+                points={shard.points}
+                className={cracked ? 'shard cracked' : 'shard'}
+                style={
+                  {
+                    '--dx': `${shard.dx}px`,
+                    '--dy': `${shard.dy}px`,
+                    '--turn': `${shard.turn}deg`,
+                    '--wait': `${Math.round(shard.far * 90)}ms`,
+                    fillOpacity: broken ? 0.9 : cracked ? 0.26 + shard.shade * 0.4 : 0.12 + shard.shade * 0.2,
+                  } as CSSProperties
+                }
+              />
+            );
+          })}
+        </g>
+        {broken ? null : (
+          <>
+            <path className="ice-shine" d="M22 92V62c0-14 6-24 20-28M22 130v-14" />
+            <path className="block-edge" d={BLOCK} />
+          </>
+        )}
+        <YetiPaws />
       </svg>
     </>
   );

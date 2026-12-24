@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CATALOG, LIMITS, formatCents } from '../../shared/catalog.js';
 import { makeGiftUrl } from '../../shared/link.js';
 import { WORD_LIMITS, cleanWords } from '../../shared/words.js';
 import { Card } from '../Card.js';
-import { FrozenPack } from '../FrozenPack.js';
+import { FrozenPack, HITS } from '../FrozenPack.js';
 import { api, getSetup, type DraftPack, type Setup } from '../lib/api.js';
 import { lookInside, newGiftKey } from '../lib/gift.js';
 import { keepPack, type SentPack } from '../lib/shelf.js';
@@ -24,6 +24,15 @@ export function Make() {
   const [stage, setStage] = useState<Stage>({ at: 'asking' });
   const [busy, setBusy] = useState<'' | 'build' | 'send' | 'sample'>('');
   const [problem, setProblem] = useState('');
+  const [toy, setToy] = useState(0);
+  const cards = useRef<HTMLElement>(null);
+  const draft = stage.at === 'draft' ? stage.draft : null;
+
+  useEffect(() => {
+    if (!draft) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    cards.current?.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  }, [draft]);
 
   useEffect(() => {
     getSetup().then(setSetup, () => {});
@@ -100,8 +109,33 @@ export function Make() {
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
       </section>
 
+      {draft ? (
+        <aside className="show filling">
+          <FrozenPack title={draft.words.title} to={draft.words.to} hits={0} />
+        </aside>
+      ) : (
+        <aside className="show">
+          {toy < HITS ? (
+            <FrozenPack title="First snowfall" hits={toy} onHit={() => setToy(toy + 1)} />
+          ) : (
+            <div className="peek">
+              <div className="burst" aria-hidden="true">
+                <FrozenPack title="First snowfall" hits={HITS} />
+              </div>
+              <Card id="stake" amount={1_000_000_000n} words={null} />
+            </div>
+          )}
+          <p className="hint" role="status">
+            {['Tap the ice to crack it.', 'It moved. Hit it again.', 'One more.'][toy] ?? 'That card is only an example. A sample pack puts real test cards in your hands.'}
+          </p>
+          <button type="button" className="button quiet" onClick={sample} disabled={busy !== '' || setup?.open === false}>
+            {busy === 'sample' ? 'Freezing one for you…' : 'Open a sample pack'}
+          </button>
+        </aside>
+      )}
+
       {stage.at === 'draft' ? (
-        <section className="draft" aria-live="polite">
+        <section className="draft" aria-live="polite" ref={cards}>
           <header>
             <h2>{stage.draft.words.title}</h2>
             {stage.draft.by === 'shelf' ? <p className="hint">The AI is resting, so this is one of our ready-made packs.</p> : null}
@@ -124,14 +158,7 @@ export function Make() {
             </p>
           </div>
         </section>
-      ) : (
-        <aside className="show">
-          <FrozenPack title="First snowfall" hits={0} />
-          <button type="button" className="button quiet" onClick={sample} disabled={busy !== '' || setup?.open === false}>
-            {busy === 'sample' ? 'Freezing one for you…' : 'Open a sample pack'}
-          </button>
-        </aside>
-      )}
+      ) : null}
     </main>
   );
 }

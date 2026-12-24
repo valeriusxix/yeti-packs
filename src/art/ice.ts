@@ -1,3 +1,7 @@
+/** The outline of the ice block, a little chipped at the corners, and its darker right and bottom side. */
+export const BLOCK = 'M22 5L118 9L206 4L280 8L296 30L291 150L298 262L294 372L276 395L150 391L30 397L6 376L9 250L3 140L7 26Z';
+export const SIDE = 'M280 8L296 30L291 150L298 262L294 372L276 395L150 391L30 397L6 376L24 370L150 376L268 370L278 358L282 262L276 150L281 34Z';
+
 /** Breaks a block of ice into shards along a slightly crooked grid. */
 export interface Shard {
   points: string;
