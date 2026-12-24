@@ -3,8 +3,8 @@ import type { SuiGrpcClient } from '@mysten/sui/grpc';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { normalizeSuiAddress } from '@mysten/sui/utils';
 import type { CardPackage } from '../chain/config.js';
-import { readPack, type PackItem } from '../chain/read.js';
-import { buildClaim, buildSend, buildTakeBack } from '../chain/transactions.js';
+import { readPack } from '../chain/read.js';
+import { buildClaim, buildSend, buildTakeBack, buildTrial, type CardItem } from '../chain/transactions.js';
 import { checkLines, type Line } from '../shared/allocate.js';
 import { cleanWords, type PackWords } from '../shared/words.js';
 import { Refusal } from './http.js';
@@ -54,9 +54,15 @@ export class PackDesk {
     return { digest, receipt: this.treasury.receipt(link) };
   }
 
-  /** Agrees to pay for opening a pack. It still needs the signature of the key in the link. */
-  async open(body: { link?: unknown; to?: unknown }): Promise<{ bytes: string; signature: string }> {
+  /**
+   * Agrees to pay for opening a pack. It still needs the signature of the key
+   * in the link. A trial has no wallet to keep the cards in, so they come back here.
+   */
+  async open(body: { link?: unknown; to?: unknown; trial?: unknown }): Promise<{ bytes: string; signature: string }> {
     const link = address(body.link, 'gift key');
+    if (body.trial === true) {
+      return this.treasury.cosign(buildTrial({ link, payer: this.treasury.address, items: await this.#sealed(link), pkg: this.pkg }));
+    }
     const to = address(body.to, 'wallet address');
     if (link === to) throw new Refusal(400, 'Choose a wallet to keep the cards in.');
     const items = await this.#sealed(link);
@@ -67,15 +73,16 @@ export class PackDesk {
     const link = address(body.link, 'gift key');
     if (!this.treasury.checkReceipt(link, body.receipt)) throw new Refusal(403, 'Only the person who made this pack can take it back.');
     const items = await this.#sealed(link);
-    return { digest: await this.treasury.run(buildTakeBack({ from: this.treasury.address, link, items })) };
+    return { digest: await this.treasury.run(buildTakeBack({ from: this.treasury.address, link, items, pkg: this.pkg })) };
   }
 
   /** Only packs this app made, and only while they are still sealed. */
-  async #sealed(link: string): Promise<PackItem[]> {
+  async #sealed(link: string): Promise<CardItem[]> {
     const pack = await readPack(this.client, link, this.pkg);
     if (pack.state === 'gone') throw new Refusal(410, GONE);
-    if (pack.owner !== this.treasury.address || pack.items.some(({ card }) => card === null)) throw new Refusal(400, "That pack wasn't made here.");
-    return pack.items;
+    const items = pack.items.filter((item): item is typeof item & CardItem => item.card !== null);
+    if (pack.owner !== this.treasury.address || items.length !== pack.items.length) throw new Refusal(400, "That pack wasn't made here.");
+    return items;
   }
 
   /** Makes a real pack for a visitor to open. Without spare test SUI it leaves out the staked card. */

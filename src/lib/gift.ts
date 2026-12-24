@@ -20,8 +20,8 @@ export async function lookInside(link: string): Promise<Pack> {
   return readPack(client, link, cardPackage ? { packageId: cardPackage } : null);
 }
 
-/** Opens the pack into `to`. The site pays the fee, the key from the link signs. */
-export async function claim(secret: Uint8Array, to: string): Promise<string> {
+/** Opens the pack into `to`, or back into the play wallet for a trial. The site pays the fee, the key from the link signs. */
+export async function claim(secret: Uint8Array, to: string | null): Promise<string> {
   const key = Ed25519Keypair.fromSecretKey(secret);
   const { bytes, signature } = await api.open(key.toSuiAddress(), to);
   const transaction = fromBase64(bytes);

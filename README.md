@@ -21,6 +21,8 @@ A card is an object on Sui that holds the position itself (`move/yeti_packs/sour
 3. **Open.** The page reads the contents from the chain, not from the link, so nobody can dress up an empty pack. The friend's browser signs with the gift key and the play wallet pays the fee.
 4. **Take back.** The sender's browser holds a receipt that only the server can make. With it, an unopened pack goes back to the play wallet.
 
+A visitor who only wants to try a pack can open it without signing in. The cards are then taken apart and the test money goes back to the play wallet, so the sample pack doesn't run dry.
+
 There are no paid random packs. The sender sees every card before sending.
 
 ## What stops things going wrong

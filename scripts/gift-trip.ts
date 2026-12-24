@@ -14,7 +14,7 @@ import { allocate } from '../shared/allocate.js';
 import { makeGiftUrl, readGiftUrl } from '../shared/link.js';
 import { PackDesk } from '../server/packs.js';
 import { Treasury, submit } from '../server/treasury.js';
-import { loadWallet, pool, say, sui, topUp } from './lib.js';
+import { balances, loadWallet, pool, say, sui, topUp } from './lib.js';
 
 const client = makeClient();
 const { key, throwaway } = loadWallet();
@@ -121,7 +121,10 @@ async function cardTrip(packageId: string): Promise<void> {
   const sample = await desk.sample();
   const sampleGift = Ed25519Keypair.fromSecretKey(Uint8Array.from(Buffer.from(sample.secret, 'base64')));
   check(sealed(await readPack(client, sampleGift.toSuiAddress(), desk.pkg)).items.length === 3, 'a sample pack with three cards is ready for a visitor');
-  note('Sample pack opened', await sign(await desk.open({ link: sampleGift.toSuiAddress(), to: friend }), sampleGift));
+  const before = await balances(client, from);
+  note('Sample pack tried, cards back in the play wallet', await sign(await desk.open({ link: sampleGift.toSuiAddress(), trial: true }), sampleGift));
+  const after = await balances(client, from);
+  check(after.shared - before.shared > 900_000_000n, 'a trial gives the play wallet its staked SUI back');
 
   const crowd = await Promise.allSettled(
     Array.from({ length: 5 }, (_, i) => desk.send({ link: Ed25519Keypair.generate().toSuiAddress(), cards: [{ id: 'dollar', steps: 100 + i }] })),

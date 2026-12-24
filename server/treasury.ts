@@ -15,7 +15,7 @@ export async function submit(client: SuiGrpcClient, bytes: string, signatures: s
 }
 
 /** Test SUI that is always kept back so packs already sent can still be opened. */
-export const RESERVE = 3_000_000_000n;
+export const RESERVE = 1_000_000_000n;
 /** No single transaction may cost more than this in network fees. */
 const MAX_FEE = 100_000_000;
 

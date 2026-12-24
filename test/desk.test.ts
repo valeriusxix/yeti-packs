@@ -34,6 +34,7 @@ describe('PackDesk refuses before touching the network', () => {
   it('a friend with no real address', async () => {
     await expect(desk.open({ link, to: '0x1' })).rejects.toThrow('wallet address');
     await expect(desk.open({ link, to: link })).rejects.toThrow('Choose a wallet');
+    await expect(desk.open({ link, trial: 'yes' })).rejects.toThrow('wallet address');
   });
 
   it.each([undefined, '', 'x', 42, desk.treasury.receipt(other), desk.treasury.receipt(link).slice(0, -1)])('a wrong receipt: %j', async (receipt) => {

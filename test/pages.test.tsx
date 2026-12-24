@@ -115,8 +115,9 @@ describe('opening a pack', () => {
     expect(await screen.findByText('wallet choices')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: /just try it/i }));
-    expect(await screen.findByText("They're yours")).toBeTruthy();
-    expect(gift.claim).toHaveBeenCalledWith(secret, expect.stringMatching(/^0x[0-9a-f]{64}$/));
+    expect(await screen.findByText('That was a real pack')).toBeTruthy();
+    expect(gift.claim).toHaveBeenCalledWith(secret, null);
+    expect(screen.getByRole('link', { name: 'See it on Sui' }).getAttribute('href')).toContain('/tx/digest');
   });
 
   it('keeps the cards on screen when handing over fails', async () => {

@@ -5,7 +5,7 @@ import { readGiftUrl } from '../../shared/link.js';
 import { Card } from '../Card.js';
 import { FrozenPack, HITS } from '../FrozenPack.js';
 import { getSetup, type Setup } from '../lib/api.js';
-import { claim, linkOf, lookInside, newGiftKey } from '../lib/gift.js';
+import { claim, linkOf, lookInside } from '../lib/gift.js';
 
 const Wallets = lazy(() => import('../Wallets.js'));
 
@@ -19,7 +19,7 @@ export function Open() {
   const [hits, setHits] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const [done, setDone] = useState<{ digest: string; to: string; trial: boolean } | null>(null);
+  const [done, setDone] = useState<{ digest: string; to: string | null } | null>(null);
 
   const look = () => {
     setContents({ at: 'looking' });
@@ -57,11 +57,12 @@ export function Open() {
 
   const cards = contents.items.filter((item): item is PackItem & { card: NonNullable<PackItem['card']> } => item.card !== null);
   const words = gift.words;
-  const keep = async (to: string, trial = false) => {
+  /** With no address the visitor is only trying it, and the cards go back to the play wallet. */
+  const keep = async (to: string | null) => {
     setBusy(true);
     setProblem('');
     try {
-      setDone({ digest: await claim(gift.secret, to), to, trial });
+      setDone({ digest: await claim(gift.secret, to), to });
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Something went wrong. The pack is still sealed, so you can try again.');
     } finally {
@@ -95,15 +96,15 @@ export function Open() {
       <section className="keep">
         {done ? (
           <>
-            <h2>They're yours</h2>
+            <h2>{done.to ? "They're yours" : 'That was a real pack'}</h2>
             <p>
-              {done.trial
-                ? 'They went to a test wallet that was made just for this visit, so you can look around without signing up.'
+              {done.to === null
+                ? 'You opened it on Sui\'s test network. You were only trying it, so the cards went back in the freezer for the next visitor.'
                 : 'The cards are in your wallet on Sui\'s test network, and you paid no fee.'}
             </p>
             <div className="row">
-              <a className="button" href={explorer.account(done.to)} target="_blank" rel="noreferrer">
-                See the cards on Sui
+              <a className="button" href={done.to ? explorer.account(done.to) : explorer.tx(done.digest)} target="_blank" rel="noreferrer">
+                {done.to ? 'See the cards on Sui' : 'See it on Sui'}
               </a>
               <a className="button quiet" href="/">
                 Make a pack for someone
@@ -120,7 +121,7 @@ export function Open() {
                   <Wallets setup={setup} busy={busy} onPick={(to) => void keep(to)} />
                 </Suspense>
               ) : null}
-              <button type="button" className="button quiet" disabled={busy} onClick={() => void keep(newGiftKey().link, true)}>
+              <button type="button" className="button quiet" disabled={busy} onClick={() => void keep(null)}>
                 Just try it, no sign-in
               </button>
             </div>

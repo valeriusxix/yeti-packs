@@ -2,7 +2,7 @@ import { bcs } from '@mysten/sui/bcs';
 import { describe, expect, it } from 'vitest';
 import { GIFT_BAG, STAKED_SUI, cardType } from '../chain/config.js';
 import { describe as describeObject } from '../chain/read.js';
-import { buildClaim, buildSend, buildTakeBack } from '../chain/transactions.js';
+import { buildClaim, buildSend, buildTakeBack, buildTrial, type CardItem } from '../chain/transactions.js';
 import { checkLines } from '../shared/allocate.js';
 
 const at = (digit: string) => `0x${digit.repeat(64)}`;
@@ -66,6 +66,22 @@ describe('opening and taking back', () => {
     const tx = buildTakeBack({ from: treasury, link, items });
     expect(tx.getData().sender).toBe(treasury);
     expect(calls(tx)).toEqual(['zk_bag::reclaim', 'zk_bag::claim', 'transfer', 'zk_bag::finalize']);
+  });
+
+  const cards: CardItem[] = (['stake', 'dollar'] as const).map((card) => ({ ...items[0]!, objectId: card === 'stake' ? at('7') : at('8'), type: cardType(pkg, card), card }));
+  const refilled = ['position_card::unwrap', 'sui_system::request_withdraw_stake_non_entry', 'coin::from_balance', 'coin::send_funds', 'position_card::unwrap', 'coin::send_funds', 'zk_bag::finalize'];
+
+  it('sends the contents of a trial back to the play wallet, and nowhere else', () => {
+    const tx = buildTrial({ link, payer: treasury, items: cards, pkg });
+    expect(tx.getData().sender).toBe(link);
+    expect(calls(tx)).toEqual(['zk_bag::init_claim', 'zk_bag::claim', 'zk_bag::claim', ...refilled]);
+    const addresses = tx.getData().inputs.flatMap(({ Pure }) => (Pure ? [bcs.Address.fromBase64(Pure.bytes)] : []));
+    expect(new Set(addresses)).toEqual(new Set([treasury]));
+  });
+
+  it('puts the money from a taken-back pack to work again', () => {
+    const tx = buildTakeBack({ from: treasury, link, items: cards, pkg });
+    expect(calls(tx)).toEqual(['zk_bag::reclaim', 'zk_bag::claim', 'zk_bag::claim', ...refilled]);
   });
 });
 
