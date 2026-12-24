@@ -1,3 +1,6 @@
 [package]
 name = "yeti_packs"
 edition = "2024"
+
+[dependencies]
+sui_system = { system = "sui_system" }
