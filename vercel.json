@@ -1,8 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "cleanUrls": true,
-  "rewrites": [{ "source": "/(open|packs)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/(open|packs)", "destination": "/index.html" },
+    { "source": "/signed-in", "destination": "/signed-in.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
