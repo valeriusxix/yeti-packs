@@ -7,8 +7,8 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Transaction } from '@mysten/sui/transactions';
-import { makeClient, playCoin } from '../chain/config.js';
-import { CATALOG } from '../shared/catalog.js';
+import { makeClient, playCoin, positionType } from '../chain/config.js';
+import { CATALOG, type CardId } from '../shared/catalog.js';
 import { balances, loadWallet, pool, run, say, topUp } from './lib.js';
 
 const PACKS_WORTH = 10_000n; // enough play coins for ten thousand of the biggest packs
@@ -48,6 +48,23 @@ for (const id of ['dollar', 'lofi'] as const) {
   const { shared } = await balances(client, owner, playCoin(pkg, id));
   if (shared === 0n) throw new Error(`${CATALOG[id].name} never reached the play wallet`);
 }
+
+const LOOKS: Record<CardId, string> = {
+  stake: 'SUI that earns while you hold it. On the test network, with no value.',
+  dollar: 'A stand-in for a digital dollar. Test money with no value.',
+  lofi: 'A stand-in for a memecoin. Test money with no value.',
+};
+const publisher = Object.entries(published.objectTypes).find(([, name]) => name.endsWith('::package::Publisher'))?.[0];
+if (!publisher) throw new Error('No publisher object came out of that transaction');
+const looks = new Transaction();
+for (const [id, text] of Object.entries(LOOKS) as [CardId, string][]) {
+  looks.moveCall({
+    target: `${packageId}::position_card::show`,
+    typeArguments: [positionType(pkg, id)],
+    arguments: [looks.object('0xd'), looks.object(publisher), looks.pure.string(text)],
+  });
+}
+await run(client, key, looks, 'Set how the cards look in wallets');
 
 writeFileSync('deployment.json', `${JSON.stringify({ network: 'testnet', packageId, playWallet: owner }, null, 2)}\n`);
 if (process.env.GITHUB_ENV) {

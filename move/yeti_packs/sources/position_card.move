@@ -6,12 +6,8 @@
 module yeti_packs::position_card;
 
 use std::string::String;
-use sui::coin::Coin;
-use sui::display;
-use sui::package;
-use sui_system::staking_pool::StakedSui;
-use yeti_packs::play_lofi::PLAY_LOFI;
-use yeti_packs::play_usd::PLAY_USD;
+use sui::display_registry::{Self, DisplayRegistry};
+use sui::package::{Self, Publisher};
 
 /// Proves that the card pictures were set by the publisher.
 public struct POSITION_CARD has drop {}
@@ -25,11 +21,24 @@ public struct Card<T: key + store> has key, store {
 }
 
 fun init(otw: POSITION_CARD, ctx: &mut TxContext) {
-    let publisher = package::claim(otw, ctx);
-    show<StakedSui>(&publisher, b"SUI that earns while you hold it.", ctx);
-    show<Coin<PLAY_USD>>(&publisher, b"A stand-in for a digital dollar. Test money with no value.", ctx);
-    show<Coin<PLAY_LOFI>>(&publisher, b"A stand-in for a memecoin. Test money with no value.", ctx);
-    transfer::public_transfer(publisher, ctx.sender());
+    package::claim_and_keep(otw, ctx);
+}
+
+/// Sets how one kind of card looks in wallets. Only the publisher can, and only once per kind.
+#[allow(lint(self_transfer))]
+public fun show<T: key + store>(
+    registry: &mut DisplayRegistry,
+    publisher: &mut Publisher,
+    description: String,
+    ctx: &mut TxContext,
+) {
+    let (mut picture, cap) = display_registry::new_with_publisher<Card<T>>(registry, publisher, ctx);
+    picture.set(&cap, b"name".to_string(), b"{name}".to_string());
+    picture.set(&cap, b"description".to_string(), description);
+    picture.set(&cap, b"image_url".to_string(), b"https://yeti-packs.vercel.app/cards/{kind}.svg".to_string());
+    picture.set(&cap, b"project_url".to_string(), b"https://yeti-packs.vercel.app".to_string());
+    picture.share();
+    transfer::public_transfer(cap, ctx.sender());
 }
 
 /// Puts a position into a new card.
@@ -49,17 +58,6 @@ public fun position<T: key + store>(card: &Card<T>): &T { &card.position }
 public fun kind<T: key + store>(card: &Card<T>): String { card.kind }
 
 public fun name<T: key + store>(card: &Card<T>): String { card.name }
-
-#[allow(deprecated_usage, lint(self_transfer))]
-fun show<T: key + store>(publisher: &package::Publisher, description: vector<u8>, ctx: &mut TxContext) {
-    let mut picture = display::new<Card<T>>(publisher, ctx);
-    picture.add(b"name".to_string(), b"{name}".to_string());
-    picture.add(b"description".to_string(), description.to_string());
-    picture.add(b"image_url".to_string(), b"https://yeti-packs.vercel.app/cards/{kind}.svg".to_string());
-    picture.add(b"project_url".to_string(), b"https://yeti-packs.vercel.app".to_string());
-    picture.update_version();
-    transfer::public_transfer(picture, ctx.sender());
-}
 
 #[test_only]
 public fun init_for_testing(ctx: &mut TxContext) { init(POSITION_CARD {}, ctx) }

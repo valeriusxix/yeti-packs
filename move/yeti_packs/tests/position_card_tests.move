@@ -39,3 +39,14 @@ fun an_empty_coin_survives_the_round_trip() {
     let card = position_card::wrap(b"dollar".to_string(), b"".to_string(), coin::zero<PLAY_USD>(&mut ctx), &mut ctx);
     card.unwrap().destroy_zero();
 }
+
+#[test]
+fun the_publisher_keeps_the_right_to_set_the_pictures() {
+    let mut world = test_scenario::begin(SENDER);
+    position_card::init_for_testing(world.ctx());
+    world.next_tx(SENDER);
+    let publisher = world.take_from_sender<sui::package::Publisher>();
+    assert!(publisher.from_package<Card<Coin<PLAY_USD>>>());
+    world.return_to_sender(publisher);
+    world.end();
+}
