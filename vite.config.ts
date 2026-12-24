@@ -28,5 +28,5 @@ const api = (): Plugin => ({
 
 export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ''));
-  return { plugins: [react(), api()], test: { include: ['test/**/*.test.ts'] } } as never;
+  return { plugins: [react(), api()], test: { include: ['test/**/*.test.{ts,tsx}'] } } as never;
 });

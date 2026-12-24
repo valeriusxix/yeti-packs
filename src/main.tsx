@@ -1,0 +1,26 @@
+import '@fontsource-variable/climate-crisis';
+import '@fontsource-variable/hanken-grotesk';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Make } from './pages/Make.js';
+import { Mine } from './pages/Mine.js';
+import { Open } from './pages/Open.js';
+import './styles.css';
+
+const pages: Record<string, () => React.JSX.Element> = { '/open': Open, '/packs': Mine };
+const Page = pages[window.location.pathname.replace(/\/$/, '')] ?? Make;
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <nav className="top">
+      <a className="logo" href="/">
+        Yeti Packs
+      </a>
+      <a href="/packs">My packs</a>
+    </nav>
+    <Page />
+    <footer>
+      <p>Play money on Sui's test network. The cards have no cash value, and nothing here is financial advice.</p>
+    </footer>
+  </StrictMode>,
+);

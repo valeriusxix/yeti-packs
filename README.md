@@ -1,0 +1,51 @@
+# Yeti Packs
+
+Describe a friend in one sentence. The AI picks a pack of crypto cards for them and explains each one in plain words. The pack is frozen in ice behind a link, and your friend cracks it open and keeps the cards, with no wallet to set up first and no fee to pay.
+
+Everything runs on **Sui's test network with play money**. There is no mainnet setting.
+
+## The cards
+
+| Card | What is inside | Risk |
+| --- | --- | --- |
+| Staked SUI | A real staking position on the test network, which keeps earning for whoever holds the card | Medium |
+| Play Dollar | A stand-in for a digital dollar | Low |
+| Play LOFI | A stand-in for a memecoin | High |
+
+A card is an object on Sui that holds the position itself (`move/yeti_packs/sources/position_card.move`). Whoever holds the card holds what is inside, and only they can take it out.
+
+## How a gift travels
+
+1. **Build.** The AI returns card choices, relative sizes and wording. It has no field for an amount. The code turns sizes into amounts, always rounds down, and never passes the budget or a card's limit.
+2. **Send.** The sender's browser makes a gift key and keeps it. The app's play wallet fills a gift bag for that key, using the same contract as Slush gift links. The key and the wording travel after the `#` in the link, which browsers never send to a server.
+3. **Open.** The page reads the contents from the chain, not from the link, so nobody can dress up an empty pack. The friend's browser signs with the gift key and the play wallet pays the fee.
+4. **Take back.** The sender's browser holds a receipt that only the server can make. With it, an unopened pack goes back to the play wallet.
+
+There are no paid random packs. The sender sees every card before sending.
+
+## What stops things going wrong
+
+- The AI chooses only from the approved list, and every plan is checked again in code before anything is sent.
+- Risk notes are written by us and always shown. Wording that promises gains is dropped.
+- If the AI is off or fails, the sender gets a ready-made pack, and the app says so.
+- The play wallet keeps a reserve so that packs already sent can still be opened.
+
+## Run it
+
+```bash
+npm install
+cp .env.example .env.local   # fill in what you have
+npm run dev
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Checks the spending rules, links, server and pages |
+| `npm run gift-trip` | Sends, opens and takes back real gifts on the test network |
+| `npm run publish-cards -- build.json` | Publishes the card package and mints the play coins |
+
+## Known limits
+
+- The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the AI key's spending cap.
+- Anyone who has the link can open the pack, so send it to one person.
+- A sender can only take a pack back from the browser that made it.
