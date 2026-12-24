@@ -50,7 +50,7 @@ public fun kind<T: key + store>(card: &Card<T>): String { card.kind }
 
 public fun name<T: key + store>(card: &Card<T>): String { card.name }
 
-#[allow(deprecated_usage)]
+#[allow(deprecated_usage, lint(self_transfer))]
 fun show<T: key + store>(publisher: &package::Publisher, description: vector<u8>, ctx: &mut TxContext) {
     let mut picture = display::new<Card<T>>(publisher, ctx);
     picture.add(b"name".to_string(), b"{name}".to_string());

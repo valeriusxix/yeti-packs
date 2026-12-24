@@ -28,6 +28,7 @@ export class Treasury {
     secret: string,
     private readonly client: SuiGrpcClient,
     private readonly wantedValidator?: string,
+    private readonly reserve = RESERVE,
   ) {
     this.#key = Ed25519Keypair.fromSecretKey(secret);
     this.address = this.#key.toSuiAddress();
@@ -40,7 +41,7 @@ export class Treasury {
   }
 
   async needs(amount: bigint): Promise<void> {
-    if ((await this.balance()) < amount + RESERVE) {
+    if ((await this.balance()) < amount + this.reserve) {
       throw new Refusal(503, 'The play wallet is running low on test SUI, so new packs are paused. Packs already sent still open.');
     }
   }
@@ -97,6 +98,8 @@ export interface Settings {
   treasuryKey: string;
   pkg: CardPackage;
   validator?: string;
+  /** Only tests change this. */
+  reserve?: bigint;
 }
 
 export function readSettings(env: Record<string, string | undefined>): Settings {

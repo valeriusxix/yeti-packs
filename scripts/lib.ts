@@ -29,7 +29,7 @@ export async function balances(client: SuiGrpcClient, owner: string, coinType = 
 /** Asks Sui's own test faucet, which has the caller solve a small puzzle first. */
 export async function topUp(client: SuiGrpcClient, owner: string, wanted: bigint): Promise<bigint> {
   const host = getFaucetHost(NETWORK);
-  for (let attempt = 1; attempt <= 6; attempt++) {
+  for (let attempt = 1; attempt <= 12; attempt++) {
     const { total } = await balances(client, owner);
     if (total >= wanted) return total;
     try {

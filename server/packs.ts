@@ -30,7 +30,7 @@ export class PackDesk {
     private readonly client: SuiGrpcClient,
     settings: Settings,
   ) {
-    this.treasury = new Treasury(settings.treasuryKey, client, settings.validator);
+    this.treasury = new Treasury(settings.treasuryKey, client, settings.validator, settings.reserve);
     this.pkg = settings.pkg;
   }
 

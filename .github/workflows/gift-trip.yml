@@ -3,15 +3,10 @@ name: Gift trip on testnet
 # Sends, opens and takes back real gifts on Sui's test network.
 on:
   workflow_dispatch:
-    inputs:
-      cards:
-        description: Publish a practice copy of the card package and send real cards too
-        type: boolean
-        default: false
   push:
     paths:
       - chain/**
-      - scripts/**
+      - scripts/gift-trip.ts
       - .github/workflows/gift-trip.yml
 
 permissions:
@@ -19,7 +14,7 @@ permissions:
 
 concurrency:
   group: gift-trip
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   trip:
@@ -32,28 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Install the Sui tools
-        if: inputs.cards
-        run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install sui
-          dirname "$(command -v sui)" >> "$GITHUB_PATH"
-      - name: Build the card package
-        if: inputs.cards
-        run: sui move build --path move/yeti_packs --build-env testnet --dump-bytecode-as-base64 > build.json
-      - name: Publish the card package
-        if: inputs.cards
-        env:
-          TREASURY_KEY: ${{ secrets.TREASURY_KEY }}
-        run: npm run publish-cards -- build.json
       - name: Gift trip
         env:
           TREASURY_KEY: ${{ secrets.TREASURY_KEY }}
-          CARD_PACKAGE: ${{ env.CARD_PACKAGE || vars.CARD_PACKAGE }}
+          CARD_PACKAGE: ${{ vars.CARD_PACKAGE }}
         run: npm run gift-trip
-      - uses: actions/upload-artifact@v4
-        if: inputs.cards && always()
-        with:
-          name: deployment
-          path: deployment.json
-          if-no-files-found: ignore

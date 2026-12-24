@@ -20,6 +20,8 @@ const client = makeClient();
 const { key, throwaway } = loadWallet();
 const treasury = new Treasury(key.getSecretKey(), client, process.env.STAKE_VALIDATOR);
 const from = treasury.address;
+/** A practice run uses a throwaway wallet with just enough test SUI for the cards. */
+const practice = Boolean(process.env.PRACTICE);
 let checks = 0;
 
 function check(ok: boolean, what: string): void {
@@ -85,9 +87,9 @@ async function plainTrip(): Promise<void> {
 
 async function cardTrip(packageId: string): Promise<void> {
   say('## Real cards, through the same code the site uses');
-  const desk = new PackDesk(client, { treasuryKey: key.getSecretKey(), pkg: { packageId }, validator: process.env.STAKE_VALIDATOR });
+  const desk = new PackDesk(client, { treasuryKey: key.getSecretKey(), pkg: { packageId }, validator: process.env.STAKE_VALIDATOR, reserve: practice ? 200_000_000n : undefined });
   const friend = Ed25519Keypair.generate().toSuiAddress();
-  const { lines } = allocate([{ id: 'stake', weight: 40 }, { id: 'dollar', weight: 40 }, { id: 'lofi', weight: 20 }], 500);
+  const { lines } = allocate([{ id: 'stake', weight: 40 }, { id: 'dollar', weight: 40 }, { id: 'lofi', weight: 20 }], practice ? 300 : 500);
   const cards = lines.map(({ id, steps }) => ({ id, steps }));
 
   const gift = Ed25519Keypair.generate();
@@ -130,11 +132,11 @@ async function cardTrip(packageId: string): Promise<void> {
 
 say(`# Gift trip\n\nPlay wallet: ${from}${throwaway ? ' (throwaway, made for this run)' : ''}`);
 const packageId = process.env.CARD_PACKAGE?.trim();
-const wanted = packageId ? 9_000_000_000n : 2_300_000_000n;
+const wanted = practice && packageId ? 3_700_000_000n : packageId ? 9_000_000_000n : 2_300_000_000n;
 const total = await topUp(client, from, wanted);
 say(`Play wallet holds ${sui(total)}.`);
 if (total < wanted) throw new Error(`Not enough test SUI for the trip. Needs ${sui(wanted)}.`);
 await pool(client, key);
-await plainTrip();
+if (!practice) await plainTrip();
 if (packageId) await cardTrip(packageId);
 say(`**All ${checks} checks passed.**`);

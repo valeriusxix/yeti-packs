@@ -1,0 +1,46 @@
+name: Card practice on testnet
+
+# Publishes a practice copy of the card package from a throwaway wallet, then
+# sends, opens and takes back real cards with it.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - move/**/sources/**
+      - .github/workflows/cards.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testnet-cards
+  cancel-in-progress: true
+
+env:
+  PRACTICE: '1'
+
+jobs:
+  practice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the Sui tools
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install sui
+          dirname "$(command -v sui)" >> "$GITHUB_PATH"
+      - name: Build the card package
+        run: |
+          sui client --yes envs > /dev/null 2>&1 || true
+          sui move build --path move/yeti_packs --build-env testnet --dump-bytecode-as-base64 > build.json
+          tail -c 300 build.json
+      - name: Publish the card package
+        run: npm run publish-cards -- build.json
+      - name: Card trip
+        run: npm run gift-trip

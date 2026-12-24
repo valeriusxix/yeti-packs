@@ -22,7 +22,7 @@ const client = makeClient();
 const { key, throwaway } = loadWallet();
 if (throwaway && !process.env.PRACTICE) throw new Error('Set TREASURY_KEY first: whoever publishes keeps the right to mint play coins.');
 const owner = key.toSuiAddress();
-await topUp(client, owner, 1_000_000_000n);
+await topUp(client, owner, throwaway ? 4_000_000_000n : 1_000_000_000n);
 await pool(client, key);
 
 const publish = new Transaction();
@@ -50,4 +50,11 @@ for (const id of ['dollar', 'lofi'] as const) {
 }
 
 writeFileSync('deployment.json', `${JSON.stringify({ network: 'testnet', packageId, playWallet: owner }, null, 2)}\n`);
-if (process.env.GITHUB_ENV) writeFileSync(process.env.GITHUB_ENV, `CARD_PACKAGE=${packageId}\n`, { flag: 'a' });
+if (process.env.GITHUB_ENV) {
+  writeFileSync(process.env.GITHUB_ENV, `CARD_PACKAGE=${packageId}\n`, { flag: 'a' });
+  if (throwaway) {
+    // The next step of a practice run needs the same throwaway wallet.
+    console.log(`::add-mask::${key.getSecretKey()}`);
+    writeFileSync(process.env.GITHUB_ENV, `TREASURY_KEY=${key.getSecretKey()}\n`, { flag: 'a' });
+  }
+}
