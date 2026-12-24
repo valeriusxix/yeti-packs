@@ -68,6 +68,31 @@ describe('making a pack', () => {
   });
 });
 
+describe('a lost answer while sending', () => {
+  const send = async () => {
+    api.build.mockResolvedValue({ words, cards, budgetCents: 500, totalCents: 340, by: 'ai' });
+    api.send.mockRejectedValue(new Error("Couldn't reach Yeti Packs."));
+    const user = userEvent.setup();
+    render(<Make />);
+    await user.type(screen.getByLabelText(/who is it for/i), 'Tobi');
+    await user.click(screen.getByRole('button', { name: 'Build the pack' }));
+    await user.click(await screen.findByRole('button', { name: /freeze it/i }));
+  };
+
+  it('still gives the link when the pack is on the chain', async () => {
+    gift.lookInside.mockResolvedValue({ state: 'sealed', owner: '0x1', items: [] });
+    await send();
+    expect(await screen.findByLabelText('Gift link')).toBeTruthy();
+    expect(screen.getByText(/can't be taken back/)).toBeTruthy();
+  });
+
+  it('shows the problem when it is not', async () => {
+    gift.lookInside.mockResolvedValue({ state: 'gone' });
+    await send();
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't reach Yeti Packs.");
+  });
+});
+
 describe('opening a pack', () => {
   const secret = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
   const visit = () => window.history.replaceState(null, '', new URL(makeGiftUrl('http://localhost', secret, words)).href.replace(/^https?:\/\/[^/]+/, ''));

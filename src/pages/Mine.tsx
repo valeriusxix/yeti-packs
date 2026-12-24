@@ -79,9 +79,11 @@ function Row({ pack }: { pack: SentPack }) {
           <button type="button" className="button quiet" onClick={() => void navigator.clipboard.writeText(pack.url)}>
             Copy link
           </button>
-          <button type="button" className="button quiet" disabled={busy} onClick={() => void takeBack()}>
-            {busy ? 'Taking it back…' : 'Take it back'}
-          </button>
+          {pack.receipt ? (
+            <button type="button" className="button quiet" disabled={busy} onClick={() => void takeBack()}>
+              {busy ? 'Taking it back…' : 'Take it back'}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {problem ? <p className="problem" role="alert">{problem}</p> : null}

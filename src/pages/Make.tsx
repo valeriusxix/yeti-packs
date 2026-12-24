@@ -5,7 +5,7 @@ import { WORD_LIMITS, cleanWords } from '../../shared/words.js';
 import { Card } from '../Card.js';
 import { FrozenPack } from '../FrozenPack.js';
 import { api, getSetup, type DraftPack, type Setup } from '../lib/api.js';
-import { newGiftKey } from '../lib/gift.js';
+import { lookInside, newGiftKey } from '../lib/gift.js';
 import { keepPack, type SentPack } from '../lib/shelf.js';
 
 const EXAMPLES = [
@@ -53,7 +53,12 @@ export function Make() {
     run('send', async () => {
       const { secret, link } = newGiftKey();
       const words = cleanWords({ ...draft.words, note });
-      const { receipt } = await api.send(link, draft.cards);
+      const { receipt } = await api.send(link, draft.cards).catch(async (error) => {
+        // The answer can get lost after the pack was made. The chain knows.
+        const pack = await lookInside(link).catch(() => null);
+        if (pack?.state === 'sealed') return { receipt: '' };
+        throw error;
+      });
       const pack: SentPack = { link, url: makeGiftUrl(window.location.origin, secret, words), words, cards: draft.cards, receipt, sentAt: Date.now() };
       setStage({ at: 'sent', pack, kept: keepPack(pack) });
     });
@@ -167,8 +172,10 @@ function Sent({ pack, kept, onAgain }: { pack: SentPack; kept: boolean; onAgain:
           </button>
         </div>
         <p className="hint">
-          {kept
+          {kept && pack.receipt
             ? 'Changed your mind? You can take it back from My packs until it is opened. That only works in this browser.'
+            : kept
+              ? "The connection dropped while we made it, so the pack is ready but can't be taken back. Copy the link now."
             : "This browser won't let us save the pack, so copy the link now. You won't be able to take it back later."}
         </p>
       </section>

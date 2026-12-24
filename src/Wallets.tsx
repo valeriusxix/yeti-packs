@@ -20,7 +20,7 @@ export default function Wallets({ setup, busy, onPick }: Props) {
         autoConnect: false,
         slushWalletConfig: { appName: 'Yeti Packs' },
         walletInitializers: setup.google
-          ? [enokiWalletsInitializer({ apiKey: setup.google.enokiKey, providers: { google: { clientId: setup.google.clientId } } })]
+          ? [enokiWalletsInitializer({ apiKey: setup.google.enokiKey, providers: { google: { clientId: setup.google.clientId, redirectUrl: `${window.location.origin}/signed-in` } } })]
           : [],
       }),
     [setup],
