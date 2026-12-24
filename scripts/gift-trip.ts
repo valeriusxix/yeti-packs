@@ -1,0 +1,140 @@
+/**
+ * The whole gift trip on Sui's test network, for real:
+ *   1. send a pack and open it as a friend who owns nothing
+ *   2. send a pack and take it back
+ *   3. check that nobody else can do either, and that nothing opens twice
+ * With CARD_PACKAGE set it also sends real cards through the same code the site uses.
+ */
+import { decodeSuiPrivateKey } from '@mysten/sui/cryptography';
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+import { STAKED_SUI, explorer, makeClient } from '../chain/config.js';
+import { readPack, type Pack } from '../chain/read.js';
+import { buildClaim, buildPlainSend, buildTakeBack } from '../chain/transactions.js';
+import { allocate } from '../shared/allocate.js';
+import { makeGiftUrl, readGiftUrl } from '../shared/link.js';
+import { PackDesk } from '../server/packs.js';
+import { Treasury, submit } from '../server/treasury.js';
+import { loadWallet, pool, say, sui, topUp } from './lib.js';
+
+const client = makeClient();
+const { key, throwaway } = loadWallet();
+const treasury = new Treasury(key.getSecretKey(), client, process.env.STAKE_VALIDATOR);
+const from = treasury.address;
+let checks = 0;
+
+function check(ok: boolean, what: string): void {
+  if (!ok) throw new Error(`FAILED: ${what}`);
+  checks++;
+  say(`✓ ${what}`);
+}
+
+const note = (label: string, digest: string) => say(`${label}: ${explorer.tx(digest)}`);
+
+/** Adds the last signature, the way the friend's browser does. */
+async function sign(cosigned: { bytes: string; signature: string }, signer: Ed25519Keypair): Promise<string> {
+  const { signature } = await signer.signTransaction(Uint8Array.from(Buffer.from(cosigned.bytes, 'base64')));
+  return submit(client, cosigned.bytes, [signature, cosigned.signature]);
+}
+
+const refused = (job: Promise<unknown>) =>
+  job.then(
+    () => false,
+    (error) => {
+      console.log('  refused with:', error instanceof Error ? error.message.slice(0, 200) : error);
+      return true;
+    },
+  );
+
+const sealed = (pack: Pack) => {
+  if (pack.state !== 'sealed') throw new Error('Expected a sealed pack');
+  return pack;
+};
+
+async function plainTrip(): Promise<void> {
+  say('## Bare staked SUI in a gift link');
+  const friend = Ed25519Keypair.generate().toSuiAddress();
+  const stranger = Ed25519Keypair.generate();
+  const validator = await treasury.validator();
+  const send = (link: string) => treasury.run(buildPlainSend({ from, link, validator, stakeAmount: 1_000_000_000n, coinAmount: 10_000_000n }));
+
+  const gift = Ed25519Keypair.generate();
+  const link = gift.toSuiAddress();
+  note('Sent a pack', await send(link));
+  const { items, owner } = sealed(await readPack(client, link, null));
+  check(items.length === 2 && owner === from, 'the pack is on the chain with two things inside');
+  check(items.some(({ type, amount }) => type.includes('StakedSui') && amount === 1_000_000_000n), 'one of them is exactly 1 staked SUI');
+
+  const theft = buildTakeBack({ from: stranger.toSuiAddress(), payer: from, link, items });
+  check(await refused(treasury.cosign(theft).then((tx) => sign(tx, stranger))), "a stranger can't take the pack back");
+
+  const open = (to: string) => treasury.cosign(buildClaim({ link, payer: from, to, items })).then((tx) => sign(tx, gift));
+  note('Opened by a friend who owned nothing', await open(friend));
+  const owned = await client.listOwnedObjects({ owner: friend, type: STAKED_SUI });
+  check(owned.objects.length === 1, 'the friend now holds the staked SUI');
+  check((await readPack(client, link, null)).state === 'gone', 'the pack is empty afterwards');
+  check(await refused(open(stranger.toSuiAddress())), "it can't be opened twice");
+
+  const second = Ed25519Keypair.generate();
+  note('Sent a second pack', await send(second.toSuiAddress()));
+  const again = sealed(await readPack(client, second.toSuiAddress(), null)).items;
+  note('Taken back by its sender', await treasury.run(buildTakeBack({ from, link: second.toSuiAddress(), items: again })));
+  check((await readPack(client, second.toSuiAddress(), null)).state === 'gone', 'a pack that was taken back is gone from its link');
+  const late = treasury.cosign(buildClaim({ link: second.toSuiAddress(), payer: from, to: friend, items: again })).then((tx) => sign(tx, second));
+  check(await refused(late), "it can't be opened after that");
+}
+
+async function cardTrip(packageId: string): Promise<void> {
+  say('## Real cards, through the same code the site uses');
+  const desk = new PackDesk(client, { treasuryKey: key.getSecretKey(), pkg: { packageId }, validator: process.env.STAKE_VALIDATOR });
+  const friend = Ed25519Keypair.generate().toSuiAddress();
+  const { lines } = allocate([{ id: 'stake', weight: 40 }, { id: 'dollar', weight: 40 }, { id: 'lofi', weight: 20 }], 500);
+  const cards = lines.map(({ id, steps }) => ({ id, steps }));
+
+  const gift = Ed25519Keypair.generate();
+  const link = gift.toSuiAddress();
+  const sent = await desk.send({ link, cards });
+  note('Sent a pack of three cards', sent.digest);
+  const pack = sealed(await readPack(client, link, desk.pkg));
+  check(
+    lines.every(({ id, amount }) => pack.items.some((item) => item.card === id && item.amount === amount)),
+    'the chain shows the same cards and amounts that were asked for',
+  );
+  check(await refused(desk.send({ link, cards })), "the same gift key can't be filled twice");
+  check(await refused(desk.takeBack({ link, receipt: 'A'.repeat(43) })), "nobody can take it back without the sender's receipt");
+
+  // Through a real link, the way a friend gets it.
+  const url = makeGiftUrl('https://yeti.example', decodeSuiPrivateKey(gift.getSecretKey()).secretKey, { title: 'Test', to: '', note: '', why: {} });
+  const fromLink = Ed25519Keypair.fromSecretKey(readGiftUrl(new URL(url).hash)!.secret);
+  note('Opened by a friend', await sign(await desk.open({ link, to: friend }), fromLink));
+  const { objects } = await client.listOwnedObjects({ owner: friend });
+  check(objects.filter(({ type }) => type.includes('::position_card::Card<')).length === 3, 'the friend holds all three cards');
+  check(await refused(desk.open({ link, to: friend })), "the site won't open it twice");
+
+  const second = Ed25519Keypair.generate().toSuiAddress();
+  const { digest, receipt } = await desk.send({ link: second, cards });
+  note('Sent a second pack', digest);
+  note('Taken back with its receipt', (await desk.takeBack({ link: second, receipt })).digest);
+  check((await readPack(client, second, desk.pkg)).state === 'gone', 'the taken-back pack is gone from its link');
+
+  const sample = await desk.sample();
+  const sampleGift = Ed25519Keypair.fromSecretKey(Uint8Array.from(Buffer.from(sample.secret, 'base64')));
+  check(sealed(await readPack(client, sampleGift.toSuiAddress(), desk.pkg)).items.length === 3, 'a sample pack with three cards is ready for a visitor');
+  note('Sample pack opened', await sign(await desk.open({ link: sampleGift.toSuiAddress(), to: friend }), sampleGift));
+
+  const crowd = await Promise.allSettled(
+    Array.from({ length: 5 }, (_, i) => desk.send({ link: Ed25519Keypair.generate().toSuiAddress(), cards: [{ id: 'dollar', steps: 100 + i }] })),
+  );
+  for (const one of crowd) if (one.status === 'rejected') console.log('  ', one.reason);
+  check(crowd.every(({ status }) => status === 'fulfilled'), 'five people can send at the same moment');
+}
+
+say(`# Gift trip\n\nPlay wallet: ${from}${throwaway ? ' (throwaway, made for this run)' : ''}`);
+const packageId = process.env.CARD_PACKAGE?.trim();
+const wanted = packageId ? 9_000_000_000n : 2_300_000_000n;
+const total = await topUp(client, from, wanted);
+say(`Play wallet holds ${sui(total)}.`);
+if (total < wanted) throw new Error(`Not enough test SUI for the trip. Needs ${sui(wanted)}.`);
+await pool(client, key);
+await plainTrip();
+if (packageId) await cardTrip(packageId);
+say(`**All ${checks} checks passed.**`);

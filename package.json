@@ -1,0 +1,38 @@
+{
+  "name": "yeti-packs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "gift-trip": "tsx scripts/gift-trip.ts",
+    "publish-cards": "tsx scripts/publish.ts",
+    "treasury": "tsx scripts/treasury.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@mysten/dapp-kit-react": "^3.0.6",
+    "@mysten/enoki": "^2.0.6",
+    "@mysten/sui": "^3.2.0",
+    "@mysten/zksend": "^2.0.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
