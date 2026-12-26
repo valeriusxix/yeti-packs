@@ -11,8 +11,9 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress } from '@mysten/sui/utils';
 import { makeClient, playCoin, positionType } from '../chain/config.js';
+import { buildPass } from '../chain/transactions.js';
 import { CATALOG, type CardId } from '../shared/catalog.js';
-import { balances, pool, run, say, topUp } from './lib.js';
+import { balances, pool, run, say, sui, topUp } from './lib.js';
 
 const PACKS_WORTH = 10_000n; // enough play coins for ten thousand of the biggest packs
 
@@ -27,7 +28,7 @@ const key = Ed25519Keypair.generate();
 const practice = process.env.PRACTICE ? Ed25519Keypair.generate() : null;
 const owner = practice?.toSuiAddress() ?? process.env.PLAY_WALLET?.trim() ?? '';
 if (!isValidSuiAddress(owner)) throw new Error("Set PLAY_WALLET to the play wallet's address.");
-await topUp(client, key.toSuiAddress(), 4_000_000_000n);
+await topUp(client, key.toSuiAddress(), 2_000_000_000n); // publishing costs a little over 1
 
 const publish = new Transaction();
 const upgradeCap = publish.publish(build);
@@ -76,7 +77,9 @@ const caps = Object.entries(looked.objectTypes).flatMap(([id, name]) => (name.in
 const handOver = new Transaction();
 handOver.transferObjects(caps.map((id) => handOver.object(id)), owner);
 await run(client, key, handOver, 'Gave the play wallet the right to change them');
-await pool(client, key, 20_000_000n, owner);
+await pool(client, key);
+const left = (await balances(client, key.toSuiAddress())).shared - 50_000_000n;
+if (left > 0n) await run(client, key, buildPass({ from: key.toSuiAddress(), to: owner, amount: left }), `Passed the remaining ${sui(left)} to the play wallet`);
 
 writeFileSync('deployment.json', `${JSON.stringify({ network: 'testnet', packageId, playWallet: owner }, null, 2)}\n`);
 if (process.env.GITHUB_ENV) {

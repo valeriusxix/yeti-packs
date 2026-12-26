@@ -29,6 +29,13 @@ const stake = (tx: Transaction, coin: TransactionObjectArgument, validator: stri
     arguments: [tx.object('0x5'), coin, tx.pure.address(validator)],
   });
 
+/** Passes test SUI from one wallet's balance to another's. */
+export function buildPass({ from, to, amount }: { from: string; to: string; amount: bigint }): Transaction {
+  const tx = paidBy(from);
+  tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [SUI], arguments: [take(tx, SUI, amount), tx.pure.address(to)] });
+  return tx;
+}
+
 export interface SendOptions {
   /** The play wallet. It fills the pack, pays the fee and can take the pack back. */
   from: string;

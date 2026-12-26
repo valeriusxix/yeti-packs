@@ -61,8 +61,8 @@ export async function run(client: SuiGrpcClient, signer: Signer, transaction: Tr
   return result.Transaction;
 }
 
-/** Moves loose SUI coins into a shared balance, the wallet's own or another's. Many transactions can spend that at once. */
-export async function pool(client: SuiGrpcClient, key: Ed25519Keypair, keep = 50_000_000n, to = key.toSuiAddress()): Promise<void> {
+/** Moves loose SUI coins into the wallet's shared balance, which many transactions can spend at once. The faucet usually pays into it already. */
+export async function pool(client: SuiGrpcClient, key: Ed25519Keypair, keep = 50_000_000n): Promise<void> {
   const owner = key.toSuiAddress();
   const { coins } = await balances(client, owner);
   if (coins <= keep * 2n) return;
@@ -70,6 +70,6 @@ export async function pool(client: SuiGrpcClient, key: Ed25519Keypair, keep = 50
   const { objects } = await client.listCoins({ owner, coinType: SUI });
   tx.setGasPayment(objects.map(({ objectId, version, digest }) => ({ objectId, version, digest })));
   const [coin] = tx.splitCoins(tx.gas, [coins - keep]);
-  tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [SUI], arguments: [coin!, tx.pure.address(to)] });
-  await run(client, key, tx, `Moved ${sui(coins - keep)} into the play wallet's shared balance`);
+  tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [SUI], arguments: [coin!, tx.pure.address(owner)] });
+  await run(client, key, tx, `Moved ${sui(coins - keep)} into the shared balance`);
 }

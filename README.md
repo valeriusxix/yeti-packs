@@ -51,7 +51,7 @@ The **Card practice** workflow publishes a practice copy and sends real cards wi
 
 ## Set up the play wallet
 
-1. Make a new Sui wallet with a recovery phrase and use it for nothing else.
+1. Make a new Sui wallet with its own new recovery phrase and use it for nothing else. An extra account under a phrase you already use would hand the site your real wallet.
 2. Save its private key or its recovery phrase as `TREASURY_KEY` in the site's settings. No other place needs it.
 3. Run the **Play wallet** workflow with the wallet's address and **publish** ticked. A throwaway wallet publishes the cards and hands everything over, along with some test SUI.
 4. Save the package ID it prints as `CARD_PACKAGE` in the site's settings, then deploy again.
