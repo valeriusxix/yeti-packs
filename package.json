@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "vercel-build": "tsx scripts/check-setup.ts && npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gift-trip": "tsx scripts/gift-trip.ts",
