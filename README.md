@@ -56,7 +56,7 @@ The **Card practice** workflow publishes a practice copy and sends real cards wi
 3. Run the **Play wallet** workflow with the wallet's address and **publish** ticked. A throwaway wallet publishes the cards and hands everything over, along with some test SUI.
 4. Save the package ID it prints as `CARD_PACKAGE` in the site's settings, then deploy again.
 
-Run the same workflow without **publish** whenever the wallet runs low.
+Every six hours the same workflow fills the live site's wallet back up to 20 test SUI. Its address is in `.github/workflows/play-wallet.yml`, so change it there for your own site. You can also run it by hand without **publish** to add 5 more.
 
 ## Turn on the AI
 

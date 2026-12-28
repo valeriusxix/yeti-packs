@@ -1,8 +1,11 @@
 name: Play wallet
 
 # Fills the play wallet with test SUI and, when asked, publishes the cards for it.
-# It only needs the wallet's address, never its key.
+# It only needs the wallet's address, never its key. Every six hours it also checks
+# the live site's wallet and refills it, so the site can stay open on its own.
 on:
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
       wallet:
@@ -13,6 +16,9 @@ on:
         description: Publish a new card package for it
         type: boolean
         default: false
+      keep:
+        description: Fill it up to this many test SUI. Leave empty to add 5
+        type: string
 
 permissions:
   contents: read
@@ -21,7 +27,8 @@ concurrency:
   group: play-wallet
 
 env:
-  PLAY_WALLET: ${{ inputs.wallet }}
+  PLAY_WALLET: ${{ inputs.wallet || '0x00df240ad9fe1c17de3ef0baec6c74cd40df27c499b40f4b400f9d8db3c36f84' }}
+  KEEP: ${{ inputs.keep || (github.event_name == 'schedule' && '20') || '' }}
 
 jobs:
   publish:
