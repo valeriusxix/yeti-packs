@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkLines } from '../shared/allocate.js';
 import { CATALOG, LIMITS } from '../shared/catalog.js';
-import { MAX_ASK, buildPack, packFromPlan, packFromShelf, type Plan } from '../server/builder.js';
+import { MAX_ASK, askOrbio, askerFrom, buildPack, packFromPlan, packFromShelf, type Plan } from '../server/builder.js';
 import { Refusal } from '../server/http.js';
 
 const plan = (over: Partial<Plan> = {}): Plan => ({
@@ -95,6 +95,67 @@ describe('buildPack', () => {
     const askAi = vi.fn();
     await expect(buildPack(ask, askAi)).rejects.toThrow(Refusal);
     expect(askAi).not.toHaveBeenCalled();
+  });
+});
+
+describe('asking a model on Orbio', () => {
+  const reply = (over: object = {}) => ({
+    id: 'msg_1',
+    type: 'message',
+    role: 'assistant',
+    model: 'some/model',
+    content: [{ type: 'text', text: JSON.stringify(plan()) }],
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1, cost: 0.001 },
+    ...over,
+  });
+  const orbio = (body: object, status = 200) =>
+    vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'x-should-retry': 'false' } }));
+
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it('sends the sentence, the model and the format to Orbio with only the Orbio key', async () => {
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'someone-elses-token');
+    vi.stubEnv('ANTHROPIC_BASE_URL', 'https://elsewhere.example');
+    const fetch = orbio(reply());
+    expect(await askOrbio('sk-orbio-test', 'some/model', { fetch })('a gift for Tobi')).toEqual(plan());
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(String(url)).toBe('https://api.orbio.so/api/v1/messages');
+    const headers = new Headers(init!.headers);
+    expect(headers.get('authorization')).toBe('Bearer sk-orbio-test');
+    expect([...headers.values()].join()).not.toContain('someone-elses-token');
+    const body = JSON.parse(String(init!.body));
+    expect(body.model).toBe('some/model');
+    expect(body.messages[0].content).toContain('a gift for Tobi');
+    expect(body.output_config.format.type).toBe('json_schema');
+    expect(body).not.toHaveProperty('fallbacks');
+  });
+
+  it('gives a ready-made pack when Orbio is out of credit or answers badly', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = [
+      orbio({ error: { code: 'insufficient_quota', message: 'Balance is empty' } }, 402),
+      orbio(reply({ content: [{ type: 'text', text: 'Sure! Here is a pack' }] })),
+      orbio(reply({ stop_reason: 'max_tokens' })),
+    ];
+    for (const fetch of bad) {
+      expect((await buildPack('a gift for Tobi', askOrbio('sk-orbio-test', 'some/model', { fetch }))).by).toBe('shelf');
+      expect(fetch).toHaveBeenCalledOnce();
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('says no when the model declines', async () => {
+    const ask = askOrbio('sk-orbio-test', 'some/model', { fetch: orbio(reply({ content: [], stop_reason: 'refusal' })) });
+    await expect(buildPack('a gift for Tobi', ask)).rejects.toThrow(Refusal);
+  });
+
+  it('needs both settings', () => {
+    expect(askerFrom({ ORBIO_API_KEY: 'k' })).toBeNull();
+    expect(askerFrom({ ORBIO_MODEL: 'm' })).toBeNull();
+    expect(askerFrom({ ORBIO_API_KEY: ' ', ORBIO_MODEL: 'm' })).toBeNull();
+    expect(askerFrom({ ORBIO_API_KEY: 'k', ORBIO_MODEL: 'm' })).toBeTypeOf('function');
   });
 });
 

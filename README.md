@@ -58,6 +58,16 @@ The **Card practice** workflow publishes a practice copy and sends real cards wi
 
 Run the same workflow without **publish** whenever the wallet runs low.
 
+## Turn on the AI
+
+The AI runs through [Orbio](https://www.orbio.so), which offers many models on one key.
+
+1. Copy your key from the Orbio dashboard and save it as `ORBIO_API_KEY` in the site's settings.
+2. Pick a model from Orbio's list that supports structured outputs, and save its name as `ORBIO_MODEL`, such as `anthropic/claude-haiku-5.5`.
+3. Deploy again. The deploy log then says whether the AI answered. That check builds one small pack, so each deploy uses a little Orbio credit.
+
+An Orbio key has no spending cap of its own and draws on the whole account, so keep only what you're ready to spend there.
+
 ## Turn on Google sign-in
 
 Both values below are public, and the site works without them (friends then need a wallet).
@@ -69,6 +79,6 @@ Both values below are public, and the site works without them (friends then need
 
 ## Known limits
 
-- The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the AI key's spending cap. The reserve also counts packs being filled at the same moment, but only on the same instance.
+- The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the balance on the Orbio account. Each instance also stops asking the AI after 150 packs a day and offers ready-made ones. The reserve also counts packs being filled at the same moment, but only on the same instance.
 - Anyone who has the link can open the pack, so send it to one person.
 - A sender can only take a pack back from the browser that made it.

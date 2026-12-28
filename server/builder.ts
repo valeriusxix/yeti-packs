@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { PackError, allocate, clampBudget, type Pick } from '../shared/allocate.js';
 import { CARD_IDS, CATALOG, LIMITS, type CardId } from '../shared/catalog.js';
@@ -106,20 +106,28 @@ export function packFromShelf(ask: string): BuiltPack {
   return finish({ ...words, to: '', cards }, budget, 'shelf');
 }
 
-type Ask = (sentence: string) => Promise<Plan>;
+export type Ask = (sentence: string) => Promise<Plan>;
 
-/** Asks Claude for a plan. The model is a setting, so it can change without a new release. */
-export function askClaude(model: string, client = new Anthropic({ timeout: 40_000, maxRetries: 1 })): Ask {
+/** Orbio's address for the Messages format. It names models like "anthropic/claude-haiku-5.5". */
+const ORBIO = 'https://api.orbio.so/api';
+
+/** Both settings are needed. Without them the app offers ready-made packs. */
+export function askerFrom({ ORBIO_API_KEY, ORBIO_MODEL }: NodeJS.ProcessEnv): Ask | null {
+  const [key, model] = [ORBIO_API_KEY?.trim(), ORBIO_MODEL?.trim()];
+  return key && model ? askOrbio(key, model) : null;
+}
+
+/** Asks a model on Orbio for a plan. The model is a setting, so it can change without a new release. */
+export function askOrbio(apiKey: string, model: string, options: { fetch?: typeof fetch } = {}): Ask {
+  // Naming every credential here keeps a stray ANTHROPIC_* setting from being sent to Orbio.
+  const client = new Anthropic({ apiKey, authToken: null, baseURL: ORBIO, timeout: 40_000, maxRetries: 1, ...options });
   return async (sentence) => {
-    const response = await client.beta.messages.parse({
+    const response = await client.messages.parse({
       model,
       max_tokens: 6_000,
       system: SYSTEM,
       messages: [{ role: 'user', content: `The sender wrote:\n<sender>\n${sentence}\n</sender>` }],
-      output_config: { effort: 'low', format: betaZodOutputFormat(Plan) },
-      // If the model declines by mistake, the request moves to another one on its own.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      output_config: { effort: 'low', format: zodOutputFormat(Plan) },
     });
     if (response.stop_reason === 'refusal') throw new Refusal(422, "I can't build a pack from that. Try describing your friend instead.");
     if (response.stop_reason !== 'end_turn' || !response.parsed_output) throw new Error(`The AI stopped early: ${response.stop_reason}`);
