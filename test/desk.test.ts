@@ -4,6 +4,12 @@ import { PackDesk } from '../server/packs.js';
 import { readSettings, readWallet } from '../server/treasury.js';
 import { Refusal } from '../server/http.js';
 
+const sealed = vi.hoisted(() => ({ readPack: vi.fn() }));
+vi.mock('../chain/read.js', async (original) => {
+  const real = await original<typeof import('../chain/read.js')>();
+  return { ...real, readPack: (...args: Parameters<typeof real.readPack>) => sealed.readPack(...args) ?? real.readPack(...args) };
+});
+
 /** Any use of the network in these tests is a mistake. */
 const offline = new Proxy({}, {
   get(_, name) {
@@ -112,5 +118,69 @@ describe("the play wallet's key", () => {
     for (const wrong of [`${key.slice(0, -1)}${key.endsWith('q') ? 'p' : 'q'}`, phrase.replace('film', 'firm'), 'film crazy']) {
       expect(() => readWallet(wrong)).toThrow("The play wallet's key is not a Sui private key or recovery phrase.");
     }
+  });
+});
+
+describe("packs from a visitor's own wallet", () => {
+  const wallet = Ed25519Keypair.generate().toSuiAddress();
+  const cards = [{ id: 'stake', steps: 10 }, { id: 'dollar', steps: 100 }, { id: 'lofi', steps: 50 }];
+  /** A wallet that holds these play coins already. */
+  const ready = (held: { usd?: bigint; lofi?: bigint } = {}) => {
+    const getBalance = vi.fn(async ({ owner, coinType }: { owner: string; coinType: string }) => {
+      const balance = owner === wallet ? (coinType.endsWith('PLAY_USD') ? held.usd : held.lofi) ?? 0n : 5_000_000_000n;
+      return { balance: { balance: String(balance), addressBalance: String(balance), coinBalance: '0' } };
+    });
+    const lively = new PackDesk({ getBalance } as never, { treasuryKey, pkg });
+    vi.spyOn(lively.treasury, 'validator').mockResolvedValue(other);
+    const run = vi.spyOn(lively.treasury, 'run').mockResolvedValue('digest');
+    return { lively, run };
+  };
+  const handed = (run: { mock: { calls: unknown[][] } }) =>
+    (run.mock.calls[0]![0] as { getData(): { inputs: { FundsWithdrawal?: { reservation: { MaxAmountU64?: string } } }[] } })
+      .getData()
+      .inputs.flatMap(({ FundsWithdrawal: input }) => (input ? [input.reservation.MaxAmountU64] : []));
+
+  it('get only the play coins the wallet is short of', async () => {
+    const { lively, run } = ready({ usd: 400_000n });
+    await expect(lively.playMoney({ to: wallet, cards })).resolves.toEqual({ digest: 'digest', validator: other });
+    expect(handed(run)).toEqual(['600000', '50000000000']);
+  });
+
+  it('get nothing when the wallet has enough', async () => {
+    const { lively, run } = ready({ usd: 1_000_000n, lofi: 60_000_000_000n });
+    await expect(lively.playMoney({ to: wallet, cards })).resolves.toEqual({ digest: null, validator: other });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ to: 'me', cards }],
+    [{ to: desk.treasury.address, cards }],
+    [{ to: wallet, cards: [] }],
+    [{ to: wallet, cards: [{ id: 'lofi', steps: 1e9 }] }],
+  ])('are refused before touching the network: %j', async (body) => {
+    await expect(desk.playMoney(body)).rejects.not.toThrow('reached for the network');
+  });
+
+  const card = (n: number, id: string | null = 'dollar') => ({ objectId: `0x${String(n).repeat(64)}`, version: '1', digest: '11111111111111111111111111111111', type: 't', card: id, amount: 1n, activeFrom: null });
+
+  it("can be opened here, but never taken back by the app", async () => {
+    const cosign = vi.spyOn(desk.treasury, 'cosign').mockResolvedValue({ bytes: 'b', signature: 's' });
+    sealed.readPack.mockResolvedValue({ state: 'sealed', owner: wallet, items: [card(1)] });
+    await expect(desk.open({ link, to: other })).resolves.toEqual({ bytes: 'b', signature: 's', ours: false });
+    await expect(desk.takeBack({ link, receipt: desk.treasury.receipt(link) })).rejects.toThrow('only that wallet');
+    sealed.readPack.mockResolvedValue({ state: 'sealed', owner: desk.treasury.address, items: [card(1)] });
+    await expect(desk.open({ link, to: other })).resolves.toMatchObject({ ours: true });
+    cosign.mockRestore();
+    sealed.readPack.mockReset();
+  });
+
+  it.each([
+    ['nothing in them', []],
+    ['something that is not a card', [card(1), card(2, null)]],
+    ['more cards than the app ever puts in', [card(1), card(2), card(3), card(4)]],
+  ])('are not paid for with %s', async (_, items) => {
+    sealed.readPack.mockResolvedValue({ state: 'sealed', owner: wallet, items });
+    await expect(desk.open({ link, trial: true })).rejects.toThrow("wasn't made here");
+    sealed.readPack.mockReset();
   });
 });

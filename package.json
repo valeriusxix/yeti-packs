@@ -24,6 +24,7 @@
     "@mysten/dapp-kit-react": "^3.0.6",
     "@mysten/enoki": "^2.0.6",
     "@mysten/sui": "^3.2.0",
+    "@mysten/wallet-standard": "^0.23.0",
     "@mysten/zksend": "^2.0.6",
     "@scure/bip39": "^2.5.0",
     "react": "^19.3.1",

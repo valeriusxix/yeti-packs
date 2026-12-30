@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { CATALOG, formatAmount } from '../../shared/catalog.js';
 import { api } from '../lib/api.js';
-import { lookInside } from '../lib/gift.js';
+import { MENU } from '../WalletMenu.js';
+import { lookInside, takeBackTo } from '../lib/gift.js';
 import { markTakenBack, sentPacks, type SentPack } from '../lib/shelf.js';
+import { shortAddress, useWallet } from '../lib/wallet.js';
 
-type State = 'checking' | 'sealed' | 'opened' | 'back' | 'unknown';
+type State = 'checking' | 'sealed' | 'opened' | 'back' | 'unsent' | 'unknown';
 const LABEL: Record<State, string> = {
   checking: 'Checking…',
   sealed: 'Still frozen',
   opened: 'Opened',
   back: 'Taken back',
+  unsent: 'Never sent',
   unknown: "Couldn't check",
 };
 
@@ -40,11 +43,13 @@ function Row({ pack }: { pack: SentPack }) {
   const [state, setState] = useState<State>(pack.takenBack ? 'back' : 'checking');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const wallet = useWallet();
+  const mine = pack.from ? pack.from === wallet.address : pack.receipt !== '';
 
   useEffect(() => {
     if (pack.takenBack) return;
     lookInside(pack.link).then(
-      ({ state: found }) => setState(found === 'sealed' ? 'sealed' : 'opened'),
+      ({ state: found }) => setState(found === 'sealed' ? 'sealed' : pack.unsure ? 'unsent' : 'opened'),
       () => setState('unknown'),
     );
   }, [pack]);
@@ -53,7 +58,8 @@ function Row({ pack }: { pack: SentPack }) {
     setBusy(true);
     setProblem('');
     try {
-      await api.takeBack(pack.link, pack.receipt);
+      if (pack.from) await takeBackTo(wallet, pack.from, pack.link);
+      else await api.takeBack(pack.link, pack.receipt);
       markTakenBack(pack.link);
       setState('back');
     } catch (error) {
@@ -79,9 +85,13 @@ function Row({ pack }: { pack: SentPack }) {
           <button type="button" className="button quiet" onClick={() => void navigator.clipboard.writeText(pack.url)}>
             Copy link
           </button>
-          {pack.receipt ? (
+          {mine ? (
             <button type="button" className="button quiet" disabled={busy} onClick={() => void takeBack()}>
               {busy ? 'Taking it back…' : 'Take it back'}
+            </button>
+          ) : pack.from ? (
+            <button type="button" className="button quiet" popoverTarget={MENU}>
+              Connect {shortAddress(pack.from)} to take it back
             </button>
           ) : null}
         </div>

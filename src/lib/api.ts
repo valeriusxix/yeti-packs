@@ -33,7 +33,9 @@ export const api = {
   setup: () => call<Setup>('setup'),
   build: (ask: string) => call<DraftPack>('build', { ask }),
   send: (link: string, cards: DraftPack['cards']) => call<{ digest: string; receipt: string }>('send', { link, cards }),
-  open: (link: string, to: string | null) => call<{ bytes: string; signature: string }>('open', to ? { link, to } : { link, trial: true }),
+  /** Play coins for a wallet that fills a pack itself. The digest is null when it already had enough. */
+  playMoney: (to: string, cards: DraftPack['cards']) => call<{ digest: string | null; validator: string }>('play-money', { to, cards }),
+  open: (link: string, to: string | null) => call<{ bytes: string; signature: string; ours: boolean }>('open', to ? { link, to } : { link, trial: true }),
   takeBack: (link: string, receipt: string) => call<{ digest: string }>('take-back', { link, receipt }),
   sample: () => call<{ secret: string; words: PackWords; digest: string }>('sample', {}),
 };

@@ -7,7 +7,12 @@ export interface SentPack {
   url: string;
   words: PackWords;
   cards: { id: CardId; steps: number }[];
+  /** Lets this browser take back a pack the app paid for. */
   receipt: string;
+  /** The wallet that filled the pack, when it wasn't the app's. Only that wallet can take it back. */
+  from?: string;
+  /** Written down before the wallet signs, so a closed tab never loses a link. */
+  unsure?: boolean;
   sentAt: number;
   takenBack?: boolean;
 }
@@ -33,5 +38,7 @@ const save = (packs: SentPack[]): boolean => {
 };
 
 export const keepPack = (pack: SentPack): boolean => save([pack, ...sentPacks().filter(({ link }) => link !== pack.link)]);
+
+export const dropPack = (link: string): boolean => save(sentPacks().filter((pack) => pack.link !== link));
 
 export const markTakenBack = (link: string): boolean => save(sentPacks().map((pack) => (pack.link === link ? { ...pack, takenBack: true } : pack)));

@@ -6,15 +6,20 @@ import { makeGiftUrl, readGiftUrl } from '../shared/link.js';
 import { cleanWords } from '../shared/words.js';
 
 const api = vi.hoisted(() => ({ setup: vi.fn(), build: vi.fn(), send: vi.fn(), open: vi.fn(), takeBack: vi.fn(), sample: vi.fn() }));
-const gift = vi.hoisted(() => ({ lookInside: vi.fn(), claim: vi.fn() }));
+const gift = vi.hoisted(() => ({ lookInside: vi.fn(), claim: vi.fn(), testSui: vi.fn(), sendFrom: vi.fn(), takeBackTo: vi.fn() }));
 vi.mock('../src/lib/api.js', () => ({ api, getSetup: () => api.setup() }));
 vi.mock('../src/lib/gift.js', async (original) => ({ ...(await original<typeof import('../src/lib/gift.js')>()), ...gift }));
-vi.mock('../src/Wallets.js', () => ({ default: () => <p>wallet choices</p> }));
 
 const { Make } = await import('../src/pages/Make.js');
 const { Mine } = await import('../src/pages/Mine.js');
 const { Open } = await import('../src/pages/Open.js');
 const { linkOf } = await import('../src/lib/gift.js');
+const { WalletContext } = await import('../src/lib/wallet.js');
+const { WalletMenu } = await import('../src/WalletMenu.js');
+
+const MINE = `0x${'a1'.repeat(32)}`;
+const wallet = { ready: true, address: MINE, choices: [], run: vi.fn(), disconnect: vi.fn(async () => {}) };
+const slush = { name: 'Slush', google: false, connect: vi.fn() };
 
 const words = cleanWords({ title: 'Birthday blizzard', to: 'Tobi', note: 'Happy birthday!', why: { stake: 'Slow and steady, like you.' } });
 const cards = [{ id: 'stake', steps: 12 }, { id: 'lofi', steps: 50 }] as const;
@@ -100,9 +105,13 @@ describe('opening a pack', () => {
   it('cracks in three hits, shows what the chain says and hands it over', async () => {
     visit();
     gift.lookInside.mockResolvedValue({ state: 'sealed', owner: '0x1', items: [item('stake', 1_000_000_000n, 1), item('dollar', 2_500_000n, 2)] });
-    gift.claim.mockResolvedValue('digest');
+    gift.claim.mockResolvedValue({ digest: 'digest', ours: true });
     const user = userEvent.setup();
-    render(<Open />);
+    render(
+      <WalletContext value={{ ...wallet, address: null, choices: [slush] }}>
+        <Open />
+      </WalletContext>,
+    );
 
     const ice = await screen.findByRole('button', { name: /crack the ice/i });
     await user.click(ice);
@@ -112,10 +121,11 @@ describe('opening a pack', () => {
     expect(await screen.findByText('Staked SUI')).toBeTruthy();
     expect(screen.getByText('2.5')).toBeTruthy();
     expect(screen.getByText('Happy birthday!')).toBeTruthy();
-    expect(await screen.findByText('wallet choices')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use Slush' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: /just try it/i }));
     expect(await screen.findByText('That was a real pack')).toBeTruthy();
+    expect(screen.getByText(/for the next visitor/)).toBeTruthy();
     expect(gift.claim).toHaveBeenCalledWith(secret, null);
     expect(screen.getByRole('link', { name: 'See it on Sui' }).getAttribute('href')).toContain('/tx/digest');
   });
@@ -190,5 +200,113 @@ describe('the pack on the front page', () => {
     expect(screen.getByText(/only an example/)).toBeTruthy();
     expect(api.send).not.toHaveBeenCalled();
     expect(api.sample).not.toHaveBeenCalled();
+  });
+});
+
+describe('with a wallet connected', () => {
+  const shelf = () => JSON.parse(localStorage.getItem('yeti-packs/sent') ?? '[]');
+  const draftOne = async () => {
+    api.build.mockResolvedValue({ words, cards, budgetCents: 500, totalCents: 340, by: 'ai' });
+    const user = userEvent.setup();
+    render(
+      <WalletContext value={wallet}>
+        <Make />
+      </WalletContext>,
+    );
+    await user.type(screen.getByLabelText(/who is it for/i), 'Tobi');
+    await user.click(screen.getByRole('button', { name: 'Build the pack' }));
+    return user;
+  };
+
+  it("sends the pack from it, and writes the link down before the wallet signs", async () => {
+    gift.testSui.mockResolvedValue(3_000_000_000n);
+    gift.sendFrom.mockImplementation(async () => expect(shelf()[0]).toMatchObject({ unsure: true, from: MINE }));
+    const user = await draftOne();
+    expect(await screen.findByText(/1.2 test SUI and a small network fee come out of 0xa1a1…a1a1/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Freeze it from my wallet' }));
+
+    const { link, secret } = await screen.findByLabelText<HTMLInputElement>('Gift link').then(({ value }) => {
+      const { secret } = readGiftUrl(new URL(value).hash)!;
+      return { secret, link: linkOf(secret) };
+    });
+    expect(secret).toHaveLength(32);
+    expect(gift.sendFrom).toHaveBeenCalledWith(wallet, MINE, link, cards);
+    expect(api.send).not.toHaveBeenCalled();
+    expect(shelf()).toHaveLength(1);
+    expect(shelf()[0]).toMatchObject({ link, from: MINE, receipt: '' });
+    expect(shelf()[0].unsure).toBeUndefined();
+  });
+
+  it('forgets the pack when the wallet says no', async () => {
+    gift.testSui.mockResolvedValue(3_000_000_000n);
+    gift.sendFrom.mockRejectedValue(new Error("Your wallet didn't send it."));
+    gift.lookInside.mockResolvedValue({ state: 'gone' });
+    const user = await draftOne();
+    await user.click(await screen.findByRole('button', { name: 'Freeze it from my wallet' }));
+    expect((await screen.findByRole('alert')).textContent).toBe("Your wallet didn't send it.");
+    expect(shelf()).toEqual([]);
+  });
+
+  it('says so when the wallet is short, and the app can still pay', async () => {
+    gift.testSui.mockResolvedValue(300_000_000n);
+    api.send.mockResolvedValue({ digest: 'abc', receipt: 'only-mine' });
+    const user = await draftOne();
+    expect(await screen.findByText(/has 0.3 test SUI, and this pack needs about 1.25/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Freeze it from my wallet' }).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Let the app pay' }));
+    expect(await screen.findByLabelText('Gift link')).toBeTruthy();
+    expect(gift.sendFrom).not.toHaveBeenCalled();
+  });
+
+  it('takes its own pack back, and not one from another wallet', async () => {
+    const pack = (link: string, from: string) => ({ link, url: 'u', words, cards, receipt: '', from, sentAt: 0 });
+    localStorage.setItem('yeti-packs/sent', JSON.stringify([pack('0xabc', MINE), pack('0xdef', `0x${'b2'.repeat(32)}`)]));
+    gift.lookInside.mockResolvedValue({ state: 'sealed', owner: MINE, items: [] });
+    const user = userEvent.setup();
+    render(
+      <WalletContext value={wallet}>
+        <Mine />
+      </WalletContext>,
+    );
+    expect(await screen.findByRole('button', { name: 'Connect 0xb2b2…b2b2 to take it back' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Take it back' }));
+    expect(await screen.findByText('Taken back')).toBeTruthy();
+    expect(gift.takeBackTo).toHaveBeenCalledWith(wallet, MINE, '0xabc');
+    expect(api.takeBack).not.toHaveBeenCalled();
+  });
+
+  it("calls a pack that never reached the chain unsent, not opened", async () => {
+    localStorage.setItem('yeti-packs/sent', JSON.stringify([{ link: '0xabc', url: 'u', words, cards, receipt: '', from: MINE, unsure: true, sentAt: 0 }]));
+    gift.lookInside.mockResolvedValue({ state: 'gone' });
+    render(<Mine />);
+    expect(await screen.findByText('Never sent')).toBeTruthy();
+  });
+});
+
+describe('the wallet button', () => {
+  it('connects, and explains a wallet that says no', async () => {
+    slush.connect.mockRejectedValueOnce(new Error('closed'));
+    const user = userEvent.setup();
+    render(
+      <WalletContext value={{ ...wallet, address: null, choices: [slush] }}>
+        <WalletMenu />
+      </WalletContext>,
+    );
+    expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Use Slush', hidden: true }));
+    expect((await screen.findByRole('alert', { hidden: true })).textContent).toContain("Slush didn't connect");
+  });
+
+  it('shows the connected address and lets go of it', async () => {
+    wallet.disconnect.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <WalletContext value={wallet}>
+        <WalletMenu />
+      </WalletContext>,
+    );
+    expect(screen.getByRole('button', { name: '0xa1a1…a1a1' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Disconnect', hidden: true }));
+    expect(wallet.disconnect).toHaveBeenCalled();
   });
 });

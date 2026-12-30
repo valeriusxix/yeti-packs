@@ -1,4 +1,4 @@
-import { Transaction, type TransactionObjectArgument } from '@mysten/sui/transactions';
+import { Transaction, coinWithBalance, type TransactionObjectArgument } from '@mysten/sui/transactions';
 import type { Line } from '../shared/allocate.js';
 import { CATALOG, type CardId } from '../shared/catalog.js';
 import { GIFT_BAG, STAKED_SUI, SUI, cardType, playCoin, positionType, type CardPackage } from './config.js';
@@ -12,6 +12,13 @@ function paidBy(payer: string, sender = payer): Transaction {
   tx.setSender(sender);
   tx.setGasOwner(payer);
   tx.setGasPayment([]);
+  return tx;
+}
+
+/** Sent and paid for by somebody's own wallet, which picks its own coins for the fee. */
+function sentBy(wallet: string): Transaction {
+  const tx = new Transaction();
+  tx.setSender(wallet);
   return tx;
 }
 
@@ -36,9 +43,19 @@ export function buildPass({ from, to, amount }: { from: string; to: string; amou
   return tx;
 }
 
+/** Hands play coins to a wallet that wants to fill a pack itself. Staked SUI isn't ours to give: that comes from the wallet. */
+export function buildPlayMoney({ from, to, lines, pkg }: { from: string; to: string; lines: readonly Line[]; pkg: CardPackage }): Transaction {
+  const tx = paidBy(from);
+  const coins = lines.flatMap(({ id, amount }) => (id === 'stake' ? [] : [take(tx, playCoin(pkg, id), amount)]));
+  tx.transferObjects(coins, to);
+  return tx;
+}
+
 export interface SendOptions {
-  /** The play wallet. It fills the pack, pays the fee and can take the pack back. */
+  /** Whoever fills the pack, pays the fee and can take the pack back. */
   from: string;
+  /** True when that is a visitor's own wallet and not the play wallet. */
+  ownWallet?: boolean;
   /** The address whose key travels in the link. */
   link: string;
   validator: string;
@@ -47,12 +64,13 @@ export interface SendOptions {
 }
 
 /** Fills a gift bag with cards. */
-export function buildSend({ from, link, validator, lines, pkg }: SendOptions): Transaction {
-  const tx = paidBy(from);
+export function buildSend({ from, ownWallet, link, validator, lines, pkg }: SendOptions): Transaction {
+  const tx = ownWallet ? sentBy(from) : paidBy(from);
+  const draw = (type: string, amount: bigint) => (ownWallet ? tx.add(coinWithBalance({ type, balance: amount })) : take(tx, type, amount));
   const store = tx.object(GIFT_BAG.storeId);
   tx.moveCall({ target: bag('new'), arguments: [store, tx.pure.address(link)] });
   for (const { id, amount } of lines) {
-    const position = id === 'stake' ? stake(tx, take(tx, SUI, amount), validator) : take(tx, playCoin(pkg, id), amount);
+    const position = id === 'stake' ? stake(tx, draw(SUI, amount), validator) : draw(playCoin(pkg, id), amount);
     const card = tx.moveCall({
       target: `${pkg.packageId}::position_card::wrap`,
       typeArguments: [positionType(pkg, id)],
@@ -97,19 +115,23 @@ function emptyBag(tx: Transaction, items: readonly BagItem[], opened: Transactio
   return tx;
 }
 
-/** Takes a card apart, ends any staking and puts what was inside back into the play wallet's balance. */
-function refill(tx: Transaction, card: TransactionObjectArgument, id: CardId, pkg: CardPackage, wallet: string): void {
+/** Takes a card apart and ends any staking, which leaves a coin. */
+function melt(tx: Transaction, card: TransactionObjectArgument, id: CardId, pkg: CardPackage): TransactionObjectArgument {
   const position = tx.moveCall({ target: `${pkg.packageId}::position_card::unwrap`, typeArguments: [positionType(pkg, id)], arguments: [card] });
-  const type = id === 'stake' ? SUI : playCoin(pkg, id);
-  const coin =
-    id === 'stake'
-      ? tx.moveCall({
-          target: '0x2::coin::from_balance',
-          typeArguments: [SUI],
-          arguments: [tx.moveCall({ target: '0x3::sui_system::request_withdraw_stake_non_entry', arguments: [tx.object('0x5'), position] })],
-        })
-      : position;
-  tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [type], arguments: [coin, tx.pure.address(wallet)] });
+  if (id !== 'stake') return position;
+  const balance = tx.moveCall({ target: '0x3::sui_system::request_withdraw_stake_non_entry', arguments: [tx.object('0x5'), position] });
+  return tx.moveCall({ target: '0x2::coin::from_balance', typeArguments: [SUI], arguments: [balance] });
+}
+
+/** Gives the contents of cards back to whoever filled them. The play wallet needs its money in the balance it sends from, and other wallets get coins. */
+function refund(tx: Transaction, objects: TransactionObjectArgument[], items: readonly CardItem[], pkg: CardPackage, to: string, playWallet: boolean): void {
+  const coins = objects.map((object, i) => melt(tx, object, items[i]!.card, pkg));
+  if (!playWallet) return void tx.transferObjects(coins, to);
+  coins.forEach((coin, i) => {
+    const { card } = items[i]!;
+    const type = card === 'stake' ? SUI : playCoin(pkg, card);
+    tx.moveCall({ target: '0x2::coin::send_funds', typeArguments: [type], arguments: [coin, tx.pure.address(to)] });
+  });
 }
 
 export interface CardItem extends BagItem {
@@ -123,19 +145,21 @@ export function buildClaim(o: { link: string; payer: string; to: string; items: 
   return emptyBag(tx, o.items, [opened[0]!, opened[1]!], (objects) => tx.transferObjects(objects, o.to));
 }
 
-/** Opens a pack for a visitor who is only trying it: the contents go back to the play wallet for the next one. */
-export function buildTrial(o: { link: string; payer: string; items: readonly CardItem[]; pkg: CardPackage }): Transaction {
+/** Opens a pack for a visitor who is only trying it: the contents go back to whoever filled it. */
+export function buildTrial(o: { link: string; payer: string; owner: string; items: readonly CardItem[]; pkg: CardPackage }): Transaction {
   const tx = paidBy(o.payer, o.link);
   const opened = tx.moveCall({ target: bag('init_claim'), arguments: [tx.object(GIFT_BAG.storeId)] });
-  return emptyBag(tx, o.items, [opened[0]!, opened[1]!], (objects) => objects.forEach((object, i) => refill(tx, object, o.items[i]!.card, o.pkg, o.payer)));
+  return emptyBag(tx, o.items, [opened[0]!, opened[1]!], (objects) => refund(tx, objects, o.items, o.pkg, o.owner, o.owner === o.payer));
 }
 
-/** Takes an unopened pack back into the wallet that sent it. With `pkg`, the cards are taken apart so the play wallet can use the money again. */
-export function buildTakeBack(o: { from: string; payer?: string; link: string } & ({ items: readonly CardItem[]; pkg: CardPackage } | { items: readonly BagItem[]; pkg?: undefined })): Transaction {
-  const tx = paidBy(o.payer ?? o.from, o.from);
+/** Takes an unopened pack back into the wallet that sent it. With `pkg`, the cards are taken apart so that wallet can use the money again. */
+export function buildTakeBack(
+  o: { from: string; ownWallet?: boolean; payer?: string; link: string } & ({ items: readonly CardItem[]; pkg: CardPackage } | { items: readonly BagItem[]; pkg?: undefined }),
+): Transaction {
+  const tx = o.ownWallet ? sentBy(o.from) : paidBy(o.payer ?? o.from, o.from);
   const opened = tx.moveCall({ target: bag('reclaim'), arguments: [tx.object(GIFT_BAG.storeId), tx.pure.address(o.link)] });
   return emptyBag(tx, o.items, [opened[0]!, opened[1]!], (objects) => {
-    if (o.pkg) objects.forEach((object, i) => refill(tx, object, o.items[i]!.card, o.pkg, o.from));
+    if (o.pkg) refund(tx, objects, o.items, o.pkg, o.from, !o.ownWallet);
     else tx.transferObjects(objects, o.from);
   });
 }

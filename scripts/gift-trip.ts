@@ -3,18 +3,20 @@
  *   1. send a pack and open it as a friend who owns nothing
  *   2. send a pack and take it back
  *   3. check that nobody else can do either, and that nothing opens twice
+ *   4. with cards, do it again from a visitor's own wallet
  * With CARD_PACKAGE set it also sends real cards through the same code the site uses.
  */
 import { decodeSuiPrivateKey } from '@mysten/sui/cryptography';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { STAKED_SUI, explorer, makeClient } from '../chain/config.js';
 import { readPack, type Pack } from '../chain/read.js';
-import { buildClaim, buildPlainSend, buildTakeBack } from '../chain/transactions.js';
+import { Transaction } from '@mysten/sui/transactions';
+import { buildClaim, buildPass, buildPlainSend, buildSend, buildTakeBack, type CardItem } from '../chain/transactions.js';
 import { allocate } from '../shared/allocate.js';
 import { makeGiftUrl, readGiftUrl } from '../shared/link.js';
 import { PackDesk } from '../server/packs.js';
 import { Treasury, submit } from '../server/treasury.js';
-import { balances, loadWallet, pool, say, sui, topUp } from './lib.js';
+import { balances, loadWallet, pool, run, say, sui, topUp } from './lib.js';
 
 const client = makeClient();
 const { key, throwaway } = loadWallet();
@@ -133,13 +135,61 @@ async function cardTrip(packageId: string): Promise<void> {
   check(crowd.every(({ status }) => status === 'fulfilled'), 'five people can send at the same moment');
 }
 
+/** A wallet gets the transaction as text and rebuilds it, so this does too. */
+const asWallet = async (tx: Transaction) => Transaction.from(await tx.toJSON({ client, supportedIntents: [] }));
+
+async function walletTrip(packageId: string): Promise<void> {
+  say("## From a visitor's own wallet");
+  const pkg = { packageId };
+  const desk = new PackDesk(client, { treasuryKey: key.getSecretKey(), pkg, validator: process.env.STAKE_VALIDATOR, reserve: practice ? 100_000_000n : undefined });
+  const visitor = Ed25519Keypair.generate();
+  const wallet = visitor.toSuiAddress();
+  await treasury.run(buildPass({ from, to: wallet, amount: 1_100_000_000n }));
+
+  const { lines } = allocate([{ id: 'stake', weight: 40 }, { id: 'dollar', weight: 40 }, { id: 'lofi', weight: 20 }], 300);
+  const cards = lines.map(({ id, steps }) => ({ id, steps }));
+  const send = async (link: string) => {
+    const { digest, validator } = await desk.playMoney({ to: wallet, cards });
+    if (digest) note('The app handed over the play coins', digest);
+    await run(client, visitor, await asWallet(buildSend({ from: wallet, ownWallet: true, link, validator, lines, pkg })), 'The wallet sent a pack');
+    return digest;
+  };
+
+  const gift = Ed25519Keypair.generate();
+  const link = gift.toSuiAddress();
+  check((await send(link)) !== null, 'a wallet without play coins gets them from the app');
+  const pack = sealed(await readPack(client, link, pkg));
+  check(pack.owner === wallet && pack.items.length === 3, 'the pack belongs to the wallet that sent it');
+  check(await refused(desk.takeBack({ link, receipt: treasury.receipt(link) })), "the app can't take a wallet's pack back");
+  const spent = await balances(client, wallet);
+  note('A visitor tried the pack', await sign(await desk.open({ link, trial: true }), gift));
+  check((await balances(client, wallet)).total - spent.total === 1_000_000_000n, 'a trial gives the wallet its SUI back');
+
+  const second = Ed25519Keypair.generate().toSuiAddress();
+  check((await send(second)) === null, 'a wallet that still has play coins gets no more');
+  const items = sealed(await readPack(client, second, pkg)).items as CardItem[];
+  const before = await balances(client, wallet);
+  await run(client, visitor, await asWallet(buildTakeBack({ from: wallet, ownWallet: true, link: second, items, pkg })), 'The wallet took its pack back');
+  check((await balances(client, wallet)).total - before.total > 900_000_000n, 'taking a pack back returns the staked SUI');
+
+  const third = Ed25519Keypair.generate();
+  await send(third.toSuiAddress());
+  const friend = Ed25519Keypair.generate().toSuiAddress();
+  note('A friend opened one for keeps', await sign(await desk.open({ link: third.toSuiAddress(), to: friend }), third));
+  const { objects } = await client.listOwnedObjects({ owner: friend });
+  check(objects.filter(({ type }) => type.includes('::position_card::Card<')).length === 3, "a friend can keep a wallet's cards and pays no fee");
+}
+
 say(`# Gift trip\n\nPlay wallet: ${from}${throwaway ? ' (throwaway, made for this run)' : ''}`);
 const packageId = process.env.CARD_PACKAGE?.trim();
-const wanted = practice && packageId ? 3_700_000_000n : packageId ? 9_000_000_000n : 2_300_000_000n;
+const wanted = practice && packageId ? 4_900_000_000n : packageId ? 10_200_000_000n : 2_300_000_000n;
 const total = await topUp(client, from, wanted);
 say(`Play wallet holds ${sui(total)}.`);
 if (total < wanted) throw new Error(`Not enough test SUI for the trip. Needs ${sui(wanted)}.`);
 await pool(client, key);
 if (!practice) await plainTrip();
-if (packageId) await cardTrip(packageId);
+if (packageId) {
+  await cardTrip(packageId);
+  await walletTrip(packageId);
+}
 say(`**All ${checks} checks passed.**`);

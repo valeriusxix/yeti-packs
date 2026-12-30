@@ -21,7 +21,17 @@ A card is an object on Sui that holds the position itself (`move/yeti_packs/sour
 3. **Open.** The page reads the contents from the chain, not from the link, so nobody can dress up an empty pack. The friend's browser signs with the gift key and the play wallet pays the fee.
 4. **Take back.** The sender's browser holds a receipt that only the server can make. With it, an unopened pack goes back to the play wallet.
 
-A visitor who only wants to try a pack can open it without signing in. The cards are then taken apart and the test money goes back to the play wallet, so the sample pack doesn't run dry.
+A visitor who only wants to try a pack can open it without signing in. The cards are then taken apart and the test money goes back to whoever filled the pack, so the sample pack doesn't run dry.
+
+### From your own wallet
+
+Nobody needs a wallet to send a pack, because the app's play wallet pays. A sender who connects one (Slush, or any Sui wallet in the browser) can pay from it instead:
+
+- The staked SUI and the network fee come out of the sender's wallet, which signs the transaction itself. The app only adds the play dollars and pLOFI that the wallet is short of, since nobody else has them.
+- The pack belongs to that wallet on the chain. Only that wallet can take it back, and the app has no way to.
+- Friends open it the same way and still pay no fee.
+
+To try this without installing anything, open the site at `/?practice`. That adds a made-up wallet that signs by itself, lives in one browser tab and only knows the test network. Send its address some test SUI first.
 
 There are no paid random packs. The sender sees every card before sending.
 
@@ -43,7 +53,7 @@ npm run dev
 | Command | What it does |
 | --- | --- |
 | `npm test` | Checks the spending rules, links, server and pages |
-| `npm run gift-trip` | Sends, opens and takes back real gifts on the test network |
+| `npm run gift-trip` | Sends, opens and takes back real gifts on the test network, from the play wallet and from a visitor's own |
 | `npm run publish-cards -- build.json` | Publishes the card package and mints the play coins |
 | `npm run top-up` | Sends the play wallet more free test SUI |
 
@@ -81,4 +91,4 @@ Both values below are public, and the site works without them (friends then need
 
 - The visit limits are counted on each server instance, so they slow people down rather than stop a determined visitor. The hard stops are the play wallet's reserve and the balance on the Orbio account. Each instance also stops asking the AI after 150 packs a day and offers ready-made ones. The reserve also counts packs being filled at the same moment, but only on the same instance.
 - Anyone who has the link can open the pack, so send it to one person.
-- A sender can only take a pack back from the browser that made it.
+- A sender can only take a pack back from the browser that made it. Packs from the sender's own wallet need that wallet too.

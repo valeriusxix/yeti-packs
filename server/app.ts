@@ -39,6 +39,13 @@ export const routes: Record<string, { method: 'GET' | 'POST'; handle: (request: 
       return packs().send(body);
     }),
   },
+  'play-money': {
+    method: 'POST',
+    handle: post(async (body, who) => {
+      limits.send.take(who);
+      return packs().playMoney(body);
+    }),
+  },
   open: {
     method: 'POST',
     handle: post(async (body, who) => {
