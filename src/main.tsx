@@ -17,7 +17,7 @@ createRoot(document.getElementById('root')!).render(
     <WalletProvider>
       <nav className="top">
         <a className="logo" href="/">
-          Yeti Packs
+          <img src="/logo.svg" alt="Yeti Packs" width="154" height="58" />
         </a>
         <a href="/packs">My packs</a>
         <WalletMenu />
