@@ -28,10 +28,12 @@ A visitor who only wants to try a pack can open it without signing in. The cards
 Nobody needs a wallet to send a pack, because the app's play wallet pays. A sender who connects one (Slush, or any Sui wallet in the browser) can pay from it instead:
 
 - The staked SUI and the network fee come out of the sender's wallet, which signs the transaction itself. The app only adds the play dollars and pLOFI that the wallet is short of, since nobody else has them.
+- The wallet can be set to any network. The app finishes each transaction on the test network and sends it there itself, so the wallet only has to sign.
+- On a phone without a wallet in the browser, the menu offers to open the site inside the Slush app, or to use Slush's website.
 - The pack belongs to that wallet on the chain. Only that wallet can take it back, and the app has no way to.
 - Friends open it the same way and still pay no fee.
 
-To try this without installing anything, open the site at `/?practice`. That adds a made-up wallet that signs by itself, lives in one browser tab and only knows the test network. Send its address some test SUI first.
+To try this without installing anything, open the site at `/?practice`. That adds a made-up wallet that signs by itself, lives in one browser tab and only knows the test network. Send its address some test SUI first. `/?practice=mainnet` gives one that is set to mainnet, as most wallets are.
 
 There are no paid random packs. The sender sees every card before sending.
 

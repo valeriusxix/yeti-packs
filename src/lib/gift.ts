@@ -57,7 +57,7 @@ async function ask(wallet: Wallet, make: Parameters<Wallet['run']>[0]): Promise<
     )
     .catch((error) => {
       console.warn(error);
-      throw ours ?? new Error("Your wallet didn't send it, so nothing has moved. You can try again.");
+      throw ours ?? new Error(`Your wallet didn't send it, so nothing has moved. ${wallet.elsewhere ? "It's set to another network. Choose Testnet in its settings, then try again." : 'You can try again.'}`);
     });
   await client.waitForTransaction({ digest });
 }

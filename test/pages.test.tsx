@@ -18,8 +18,8 @@ const { WalletContext } = await import('../src/lib/wallet.js');
 const { WalletMenu } = await import('../src/WalletMenu.js');
 
 const MINE = `0x${'a1'.repeat(32)}`;
-const wallet = { ready: true, address: MINE, choices: [], run: vi.fn(), disconnect: vi.fn(async () => {}) };
-const slush = { name: 'Slush', google: false, connect: vi.fn() };
+const wallet = { ready: true, address: MINE, elsewhere: false, choices: [], run: vi.fn(), disconnect: vi.fn(async () => {}) };
+const slush = { name: 'Slush', google: false, website: false, connect: vi.fn() };
 
 const words = cleanWords({ title: 'Birthday blizzard', to: 'Tobi', note: 'Happy birthday!', why: { stake: 'Slow and steady, like you.' } });
 const cards = [{ id: 'stake', steps: 12 }, { id: 'lofi', steps: 50 }] as const;
@@ -295,6 +295,71 @@ describe('the wallet button', () => {
     expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Use Slush', hidden: true }));
     expect((await screen.findByRole('alert', { hidden: true })).textContent).toContain("Slush didn't connect");
+  });
+
+  const menu = (value: Partial<typeof wallet> | object) =>
+    render(
+      <WalletContext value={{ ...wallet, address: null, ...value }}>
+        <WalletMenu />
+      </WalletContext>,
+    );
+
+  it.each([
+    ['No accounts were authorized.', 'choose Testnet'],
+    ['Failed to open new window', 'Open this page in Safari or Chrome'],
+    ['User closed the wallet window', 'Its window closed'],
+    ['Session expired', 'It said: Session expired'],
+  ])('says what to do about "%s"', async (said, advice) => {
+    slush.connect.mockRejectedValueOnce(new Error(said));
+    const user = userEvent.setup();
+    menu({ choices: [slush] });
+    await user.click(screen.getByRole('button', { name: 'Use Slush', hidden: true }));
+    expect((await screen.findByRole('alert', { hidden: true })).textContent).toContain(advice);
+  });
+
+  it('can be tapped again while it waits, and only the last tap counts', async () => {
+    let fail = (_: Error) => {};
+    slush.connect.mockReturnValueOnce(new Promise((_, reject) => (fail = reject))).mockReturnValueOnce(new Promise(() => {}));
+    const user = userEvent.setup();
+    menu({ choices: [{ ...slush, website: true }] });
+    const button = screen.getByRole('button', { name: 'Use Slush', hidden: true });
+    await user.click(button);
+    expect((await screen.findByRole('status', { hidden: true })).textContent).toContain('come back here');
+    await user.click(button);
+    fail(new Error('User closed the wallet window'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(slush.connect).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert', { hidden: true })).toBeNull();
+    expect(screen.getByRole('status', { hidden: true })).toBeTruthy();
+  });
+
+  describe('on a phone', () => {
+    beforeEach(() => void vi.stubGlobal('matchMedia', () => ({ matches: true })));
+    afterEach(() => void vi.unstubAllGlobals());
+    const appLink = () => screen.queryByRole('link', { name: 'Open in the Slush app', hidden: true });
+
+    it("offers the Slush app when Slush isn't in this browser", () => {
+      window.history.replaceState(null, '', '/packs?practice');
+      menu({ choices: [{ ...slush, website: true }] });
+      expect(appLink()?.getAttribute('href')).toBe(`https://my.slush.app/browse/${encodeURIComponent(`${window.location.origin}/packs`)}`);
+      expect(screen.getByRole('button', { name: 'Use Slush in this browser', hidden: true })).toBeTruthy();
+    });
+
+    it('does not send a gift link, or its key, to Slush', () => {
+      window.history.replaceState(null, '', '/open#secret');
+      menu({ choices: [{ ...slush, website: true }] });
+      expect(appLink()).toBeNull();
+    });
+
+    it('needs no link inside the Slush app', () => {
+      menu({ choices: [slush] });
+      expect(appLink()).toBeNull();
+    });
+  });
+
+  it('tells someone on another network what to change if the wallet will not sign', () => {
+    menu({ address: MINE, elsewhere: true });
+    expect(screen.getByText(/choose Testnet/)).toBeTruthy();
   });
 
   it('shows the connected address and lets go of it', async () => {

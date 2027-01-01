@@ -151,7 +151,8 @@ div.frozen, .frozen:disabled { cursor: default; }
 @keyframes rip { to { opacity: 0; transform: scale(1.12); } }
 @keyframes clear { to { visibility: hidden; } }
 .keep { display: grid; gap: 14px; justify-items: start; padding-top: 24px; border-top: 2px solid var(--ink); }
-.ways { display: flex; flex-wrap: wrap; gap: 12px; }
+.ways { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; }
+.way { display: grid; gap: 10px; max-width: 320px; }
 
 /* Sent, notice, my packs */
 .sent { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px 64px; align-items: center; }

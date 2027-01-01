@@ -41,12 +41,13 @@ it('does not offer the practice wallet unless the address asks for it', async ()
   expect(names()).not.toContain('Practice wallet');
 });
 
-it('connects a wallet through the real kit and has it sign what is still being made', async () => {
-  window.history.replaceState(null, '', '/?practice');
+it.each(['?practice', '?practice=mainnet'])('connects a wallet through the real kit at /%s and has it sign what is still being made', async (search) => {
+  window.history.replaceState(null, '', `/${search}`);
   show();
   await waitFor(() => expect(names()).toContain('Practice wallet'));
   const address = await now.choices.find(({ name }) => name === 'Practice wallet')!.connect();
   expect(await screen.findByText(address!)).toBeTruthy();
+  expect(now.elsewhere).toBe(search.endsWith('mainnet'));
 
   chain.executeTransaction.mockResolvedValue({ $kind: 'Transaction', Transaction: { digest: 'sent' } });
   const make = vi.fn(async () => {
